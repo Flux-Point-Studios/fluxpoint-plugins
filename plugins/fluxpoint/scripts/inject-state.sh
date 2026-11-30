@@ -44,7 +44,7 @@ fpl_may_have_restart_pins() {
     while IFS= read -r header; do
       [[ "$header" =~ ^SPEC:[[:blank:]]*(\./)?([A-Za-z0-9_.-]+\.json)[[:space:]]*$ ]] || return 0
       packets+=("${BASH_REMATCH[2]}")
-    done < <(LC_ALL=C grep -a '^SPEC:' -- "$state")
+    done < <(LC_ALL=C grep -aE $'^SPEC:|\rSPEC:' -- "$state"; [ "$?" -lt 2 ] || echo unreadable)
   done
   for packet in "${packets[@]}"; do
     for file in "$packet" "${packet%.json}-lock.json"; do

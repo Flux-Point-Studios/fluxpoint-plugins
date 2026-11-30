@@ -105,7 +105,8 @@ class RestartTests(unittest.TestCase):
                 self.assertNotIn('--restart-prefix', commands)
 
     def test_escaped_json_keys_loop_header_and_removed_selection(self):
-        self.work.rename(self.root / 'LOOP.md')
+        self.work.unlink()
+        (self.root / 'LOOP.md').write_bytes(b'# Campaign\rSPEC: custom.json\r')
         # The standard packet hash binds its original JSON spelling.
         self.spec.write_text(json.dumps(self.doc).replace('"restartPins"', r'"\u0072estartPins"'))
         command = [sys.executable, str(SPEC), '--graph', 'LOOP.md', '--lock']
