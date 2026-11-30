@@ -18,6 +18,7 @@ import packet_inputs
 SPEC = '.fluxpoint-spec.json'
 LOCK = '.fluxpoint-spec-lock.json'
 BASELINE = '.fluxpoint-proof-baseline.json'
+RESTART_PREFIX_BYTES = 4096
 ID = re.compile(r'^[a-z][a-z0-9-]*$')
 
 if os.name == 'nt':
@@ -102,7 +103,7 @@ def validate(doc):
         return values
 
     if not shape(doc, ('version', 'goal', 'asset', 'scope', 'outOfScope',
-                       'decisions', 'requirements', 'checks', 'challenges'), 'spec', ('harnessInputs',)):
+                       'decisions', 'requirements', 'checks', 'challenges'), 'spec', ('harnessInputs', 'restartPins')):
         return errors
     if 'harnessInputs' in doc and not strings(doc['harnessInputs'], nonempty=False):
         errors.append('harnessInputs: expected a list of repository file or directory paths')
@@ -114,6 +115,11 @@ def validate(doc):
             errors.append(f'{key}: nonempty text list required')
     decisions = entries('decisions')
     requirements = entries('requirements')
+    requirement_ids = {r['id'] for r in requirements if isinstance(r.get('id'), str)}
+    pins = doc.get('restartPins', [])
+    if (not strings(pins, nonempty=False) or len(pins) != len(set(pins))
+            or any(pin not in requirement_ids for pin in pins)):
+        errors.append('restartPins: expected distinct declared requirement ids in display order')
     checks = entries('checks')
     dids = {d['id'] for d in decisions if isinstance(d.get('id'), str)}
     cids = {c['id'] for c in checks if isinstance(c.get('id'), str)}
@@ -290,6 +296,47 @@ def resolve_text(root, doc, snapshots=None):
         return value
 
     return walk(doc), dict(sorted(references.items()))
+
+
+def restart_prefix(doc, packet_sha):
+    """The complete UTF-8 contribution, including its boundary before live context."""
+    statements = {r['id']: r['statement'] for r in doc['requirements']}
+    lines = [f'fluxpoint locked requirements (packet SHA-256 {packet_sha}):']
+    lines.extend(f"- [{rid}] {statements[rid]}" for rid in doc['restartPins'])
+    prefix = ('\n'.join(lines) + '\n\n').encode('utf-8')
+    if len(prefix) > RESTART_PREFIX_BYTES:
+        raise ValueError(f'restartPins: {len(prefix)} UTF-8 bytes exceeds {RESTART_PREFIX_BYTES}; '
+                         'select fewer requirements or shorten their statements')
+    return prefix
+
+
+def read_restart_prefix(root, spec):
+    """Check the locked packet and selected prose without running checks or scanning proof tools."""
+    packet_file, lock_file = packet_paths(root, spec)
+    if not packet_file.exists() and not lock_file.exists():
+        return b''
+    packet = file_snapshot(root, packet_file)
+    doc = json.loads(packet, object_pairs_hook=unique_keys)
+    lock = json.loads(file_snapshot(root, lock_file), object_pairs_hook=unique_keys) if lock_file.exists() else {}
+    if not isinstance(doc, dict) or not isinstance(lock, dict):
+        raise ValueError('packet and lock must be objects')
+    pins = doc.get('restartPins', [])
+    if not pins and 'restartPrefixSha256' not in lock:
+        return b''
+    sha = hashlib.sha256(packet).hexdigest()
+    if sha != lock.get('sha256') or not lock.get('restartPrefixSha256'):
+        raise ValueError('restart pins require a current packet lock')
+    # The packet hash binds the selected ids and all literal statements. For a
+    # reference, also bind each file read while resolving the selected statements.
+    selected = [{'id': r['id'], 'statement': r['statement']}
+                for r in doc['requirements'] if r['id'] in pins]
+    resolved, refs = resolve_text(root, {'restartPins': pins, 'requirements': selected})
+    if any(lock.get('references', {}).get(path) != digest for path, digest in refs.items()):
+        raise ValueError('a pinned statement reference changed since lock')
+    prefix = restart_prefix(resolved, sha)
+    if hashlib.sha256(prefix).hexdigest() != lock.get('restartPrefixSha256'):
+        raise ValueError('restart prefix differs from lock')
+    return prefix
 
 
 def project_files(root, edits):
@@ -753,6 +800,9 @@ def load(root, locked=True, spec=None, snapshots=None, allow_missing_inputs=Fals
         doc, references = resolve_text(root, doc, snapshots)
         if references:
             identity['references'] = references
+        if doc.get('restartPins'):
+            prefix = restart_prefix(doc, identity['sha256'])
+            identity['restartPrefixSha256'] = hashlib.sha256(prefix).hexdigest()
         # Validate explicit dependencies even before a harness is frozen.
         harness_inputs(root, doc, allow_missing=locked or allow_missing_inputs, closure=False)
         ids = {oid for check in doc['checks'] for oid in check.get('obligations', [])}
@@ -909,6 +959,7 @@ def main():
     action.add_argument('--lock-harness', action='store_true')
     action.add_argument('--check', action='store_true')
     action.add_argument('--run', action='store_true')
+    action.add_argument('--restart-prefix', action='store_true', help='emit the verified SessionStart prefix as UTF-8')
     action.add_argument('--inputs', action='store_true', help='report locked input paths and reasons as JSON')
     action.add_argument('--touches', nargs='+', metavar='PATH', help='refuse planned edits to locked inputs (exit 4)')
     action.add_argument('--reach', nargs='+', metavar='PATH_OR_MODULE', help='report locked checks importing these modules')
@@ -933,7 +984,7 @@ def main():
             raise ValueError('--because is only for --retire')
         retire = sorted({'/'.join(in_repo(rel, '--retire').parts) or rel for rel in args.retire})
         spec = args.spec
-        if not spec and not args.graph and args.run:
+        if not spec and not args.graph and (args.run or args.restart_prefix):
             # Without --spec or --graph the runner reads the state file's own
             # header: the scaffolded harness runs `--run --if-present`, and a
             # WORK.md declaring SPEC: specs/x.json was reported as "a legacy
@@ -958,6 +1009,9 @@ def main():
         if args.strict_harness and not (args.check or args.run):
             raise ValueError('--strict-harness is only for --check or --run')
         packet_file, lock_path = packet_paths(root, spec)
+        if args.restart_prefix:
+            sys.stdout.buffer.write(read_restart_prefix(root, spec))
+            return 0
         doc, identity = load(root, locked=not args.lock, spec=spec)
         if args.check_identity:
             actual = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(',', ':')).encode()).hexdigest()

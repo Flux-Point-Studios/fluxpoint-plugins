@@ -32,6 +32,12 @@ find "$sd" -maxdepth 1 \( -name '*.dirty' -o -name '*.blocks' -o -name '*.base' 
   || printf '%s\n%s\n' "$(fpl_memory_sha)" "$(fpl_aux_sha "$sid")" \
        >"$sd/$sid.cwin" 2>/dev/null
 
+# Verified pins precede every volatile line, including the compaction notice.
+if [ -f WORK.md ] || [ -f LOOP.md ] || [ -f .fluxpoint-spec.json ] || [ -f .fluxpoint-spec-lock.json ]; then
+  "$FPL_PY" "$here/specification.py" --restart-prefix 2>/dev/null \
+    || echo "- Locked restart pins unavailable; inspect the active requirement packet and its lock."
+fi
+
 # This context may be the one that exists after a compaction. The PreCompact
 # hook recorded whether anything had been written down at that moment; if
 # nothing had, the reasoning behind whatever is in the tree did not survive,

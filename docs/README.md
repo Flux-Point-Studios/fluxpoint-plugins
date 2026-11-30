@@ -20,6 +20,7 @@ discovery, manifests, delivered surfaces, memory lint and prose checks.
 | Establish the exact base in isolated nodes | [Worktree base checks](../plugins/fluxpoint/references/worktree-base.md) |
 | Diagnose a busy or unhealthy machine | [Machine health and watchdog](box-health.md) |
 | Run long commands and manage cancellation | [Long-command lifecycle](../plugins/fluxpoint/references/longrun.md) |
+| Pin exact requirements at SessionStart | [Restart pins](../plugins/fluxpoint/references/spec-format.md#restart-pins) |
 | Keep armed per-prompt recall warm | [Warm prompt recall](warm-prompt-recall.md) |
 | Inspect status, blockers and metrics | [Status command](../plugins/fluxpoint/commands/status.md) |
 
