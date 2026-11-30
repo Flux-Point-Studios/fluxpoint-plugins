@@ -227,6 +227,10 @@
                   }
                 }
               },
+              "subsetDiagnosis": {
+                "type": "object",
+                "description": "Optional diagnostic receipt from repair-replay.py for an integrated finding. Includes the pinned base, ordered patch digests, measured subset attempts and the observed scope of the reproduction."
+              },
               "text": {
                 "type": "object",
                 "required": [

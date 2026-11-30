@@ -385,6 +385,7 @@ print(p.replace(os.sep, "/"))' "$f" 2>/dev/null || true)"
     step "durable memory storage (executed)" "$FPL_PY" "$PLUGIN/tests/memory-storage-test.py"
     step "embedder quarantine (executed)" "$FPL_PY" "$PLUGIN/tests/embedder-test.py"
     step "graph metrics aggregator (executed)" "$FPL_PY" "$PLUGIN/tests/metrics-test.py"
+    step "bounded repair subset diagnostics" "$FPL_PY" "$PLUGIN/scripts/specification.py" --spec .fluxpoint-spec.repair-subsets.json --run
     step "repair origin replay + resources + live tallies (executed)" "$FPL_PY" "$PLUGIN/tests/repair-origin-test.py"
     step "slice gain calibration" "$FPL_PY" "$PLUGIN/tests/slice-calibration-test.py"
     step "effort sweep: plan, split, score (executed)" "$FPL_PY" "$PLUGIN/tests/sweep-test.py"

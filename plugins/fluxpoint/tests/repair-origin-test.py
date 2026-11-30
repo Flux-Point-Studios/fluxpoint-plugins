@@ -235,6 +235,9 @@ class RuntimeOriginGuards(unittest.TestCase):
             ir['nodes'] += [
                 {'id': 'merge', 'after': 'check', 'mutates': True, 'prompt': 'merge {{prev}}', 'contract': 'SliceV1'},
                 {'id': 'review', 'after': 'merge', 'independent': True, 'verifies': 'merge', 'isolation': 'measure', 'prompt': 'review {{prev}}', 'contract': 'FixCheckV1', 'haltWhen': "verdict != 'PASS'"}]
+        if mode.startswith('integration-subset-'):
+            ir['lists']['slices'] = [dict(key=k, targetClasses=['decode']) for k in ('left', 'right', 'other')]
+            ir['nodes'][1]['repeat'].update(subsetAttempts=4, maxRounds=1)
         if mode == 'missing-targets':
             ir['lists']['slices'][0].pop('targetClasses')
         for name, value in [('null-targets', None), ('bad-targets', 'decode'), ('blank-targets', [' ']),
@@ -261,6 +264,20 @@ const agent=async(p,o)=>{const label=String(o.label);calls.push({label,p});
  const c=JSON.parse(p.split('ORIGIN REPLAY CONTEXT: ')[1].split('\n')[0]);
  if(mode==='pass'||mode==='empty-targets'||mode==='empty-resources'||mode==='missing-merge-resources'||c.integrated&&mode==='integration-pass'||!c.integrated&&mode.startsWith('integration'))return {verdict:'PASS',findings:[],blockers:[],evidence:['independent checker ran full harness'],commits:['bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb']};
  const e={base:{snapshot:c.base,...observation(false)},targetClasses:['decode'],rounds:c.patches.map(x=>({...x,...observation(!c.integrated)})),...(c.integrated?{integrated:{...c.integrated,...observation(true)}}:{})};
+ if(c.integrated && mode.startsWith('integration-subset-') && mode !== 'integration-subset-missing'){
+  const members=c.patches.map(({item,round,patchSha256})=>({item,round,patchSha256}));
+  const tree='a'.repeat(40);
+  const pair=['left','right'];
+  const hint={base:c.base,integratedPatchSha256:c.integrated.patchSha256,members,maxAttempts:4,
+   attempts:[{members:pair,status:'reproduced',tree:'b'.repeat(40),result:'exit 1',controlResult:'exit 0'}],
+   composedTree:tree,integratedTree:tree,status:'interaction',reproducingMembers:pair,oneMinimal:true};
+  if(mode.endsWith('-foreign'))hint.reproducingMembers=['other-project'];
+  if(mode.endsWith('-digest'))hint.members[0].patchSha256='f'.repeat(64);
+  if(mode.endsWith('-missing-removal')){hint.attempts=[];hint.reproducingMembers=members.map(m=>m.item);}
+  if(mode.endsWith('-wrong-exit'))hint.attempts[0].result='exit 0';
+  if(mode.endsWith('-untested'))hint.reproducingMembers=['right','other'];
+  e.subsetDiagnosis=hint;
+ }
  const finding={finding:'shared writer race reproduced',severity:'HIGH',defectClass:'decode',invariant:'one writer owns the store',classRewire:'bound writer concurrency',measurement:'python attack.py reached writer collision',origin:c.integrated?'cross-slice':'fix-introduced',...(c.integrated?{}:{introducedIn:1}),originEvidence:e};
  if(mode==='missing-origin')delete finding.origin;
  if(mode==='missing-evidence')delete finding.originEvidence;
@@ -357,6 +374,22 @@ if(repairCheckOrigins(check,{...base,targetClasses:[]}).issue) process.exit(2);
         records = [r for r in integrated['fixOrigins'] if r.get('integration')]
         self.assertEqual([r['origins']['cross-slice'] for r in records], [1, 1])
         self.assertTrue(all(not r['commits'] for r in records))
+
+    def test_integration_failure_never_relays_unsubstantiated_subset_attribution(self):
+        for mode in ('valid', 'foreign', 'digest', 'missing-removal', 'missing', 'wrong-exit', 'untested'):
+            with self.subTest(mode=mode):
+                result = self.run_graph('integration-subset-' + mode, True)['r']
+                self.assertEqual(result['outcome'], 'INCOMPLETE')
+                evidence = result['results']['review']['findings'][0]['originEvidence']
+                hint = evidence['subsetDiagnosis']
+                self.assertEqual(hint['assurance'], 'reviewer-reported')
+                self.assertEqual(hint['status'], 'interaction' if mode == 'valid' else 'unresolved')
+                if mode == 'valid':
+                    self.assertEqual(hint['reproducingMembers'], ['left', 'right'])
+                else:
+                    self.assertNotIn('reproducingMembers', hint)
+                recorded = next(r for r in result['fixOrigins'] if r.get('integration'))
+                self.assertEqual(recorded['findings'][0]['originEvidence']['subsetDiagnosis'], hint)
 
     def test_schema_requires_origins_introducing_round_and_resource_arrays(self):
         finding = CONTRACTS['FixCheckV1']['properties']['findings']['items']

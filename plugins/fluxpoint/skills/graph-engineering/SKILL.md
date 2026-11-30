@@ -733,7 +733,23 @@ to park on a person for want of a gate that fits one call.
   merged review reopens passing slices with that feedback. The compiler
   prices both workers and integration at every allowed round and emits
   tree checks and the normal runtime ceiling. Only one repair loop belongs
-  in a graph, so every round directory has one owner. `graph-run` stamps
+  in a graph, so every round directory has one owner.
+  An integrated `FixCheckV1` reviewer can diagnose a failing combination by
+  setting `repeat.subsetAttempts` on the paired repair checker (integer 1–16).
+  For each reproduced integration finding, `repair-replay.py` freezes the
+  digest-checked patch bytes and selects the latest complete patch for each
+  item in integration order. It compares the composed Git tree with the
+  reviewed tree. If they match, it tries ordered subsets and their complements
+  with the same case and valid control. Each invocation can run up to the declared number of extra subsets for
+  one finding. Required origin observations still run.
+  `originEvidence.subsetDiagnosis` records attempted members, tree, control and
+  case results. The workflow checks the reviewer-reported observations against
+  the pinned members, digests and required removal controls and marks missing
+  or inconsistent diagnoses unresolved. These diagnostics carry no native
+  attestation or gate credit. A one-minimal set reproduced the case and every direct removal
+  defended it. Other failing combinations may exist. A conflict, differing
+  integrated tree or incomplete search reports the uncertainty. Failed merged
+  checks still reopen the required slices. `graph-run` stamps
   `_launch` even without a prove tier and records the run normally.
 - **Pipeline of loops**: each mutating node works one loop slice
   — TDD, `--changed` green per edit, `--full` before returning. The graph
