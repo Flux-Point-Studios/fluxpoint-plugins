@@ -45,7 +45,7 @@ class Subsets(unittest.TestCase):
             (self.root / key).write_text('1\n')
         data = self.git('diff', '--binary', '--', '.')
         self.git('restore', '.')
-        path = self.tmp / f'{item}-{round_}-{"".join(changed)}.diff'
+        path = self.tmp / f'{item}-{round_}-{"".join(changed).replace("/", "-")}.diff'
         path.write_bytes(data)
         return dict(item=item, round=round_, patch=str(path), patchSha256=hashlib.sha256(data).hexdigest())
 
@@ -83,6 +83,24 @@ class Subsets(unittest.TestCase):
         receipt = self.diagnosis('test "$(cat b)" != 1')
         self.assertEqual((receipt['status'], receipt['reproducingMembers']), ('single-slice', ['b']))
         self.assertEqual(receipt['attempts'], [])
+
+    def test_user_diff_prefix_cannot_redirect_subset_patches_to_root_twins(self):
+        (self.root / 'src').mkdir()
+        for k in 'abcd':
+            (self.root / 'src' / k).write_text('0\n')
+        self.git('add', '.')
+        self.git('-c', 'user.name=fixture', '-c', 'user.email=t@example.test',
+                 'commit', '-qm', 'distinct root and nested switches')
+        self.context['base'] = self.base = self.git('rev-parse', 'HEAD').decode().strip()
+        self.context['patches'] = [self.patch(k, ['src/' + k]) for k in 'abcd']
+        self.context['integrated'] = self.patch('_integration', ['src/' + k for k in 'abcd'])
+        env = dict(os.environ, GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='diff.noprefix',
+                   GIT_CONFIG_VALUE_0='true')
+        p = self.invoke(command='test "$(cat src/a)$(cat src/c)" != 11', env=env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        receipt = json.loads(p.stdout)['originEvidence']['subsetDiagnosis']
+        self.assertEqual(receipt['reproducingMembers'], ['a', 'c'])
+        self.assertEqual(receipt['status'], 'interaction')
 
     def test_diagnostic_git_cannot_write_the_callers_alternate_index(self):
         alt = self.tmp / 'caller.index'

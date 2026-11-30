@@ -85,8 +85,9 @@ def observe(archive, patch, control, command, timeout):
                     if target.is_absolute() or '..' in target.parts:
                         raise ValueError('origin replay refuses an escaping archive link')
             package.extractall(scratch)
-        if patch:
-            applied = subprocess.run(['git', 'apply', '--whitespace=nowarn', str(Path(patch).resolve())],
+        patch_paths = patch if isinstance(patch, list) else [patch] if patch else []
+        for path in patch_paths:
+            applied = subprocess.run(['git', 'apply', '--whitespace=nowarn', str(Path(path).resolve())],
                                      cwd=scratch, text=True, capture_output=True)
             if applied.returncode:
                 raise ValueError('complete patch cannot apply to bare base: ' + applied.stderr.strip())

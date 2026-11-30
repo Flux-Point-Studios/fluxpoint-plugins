@@ -1,13 +1,16 @@
 {
   "version": 1,
-  "sha256": "a0c1a57f82a96bd7bde9b894ac341f1d677fbf2afce58eb76470c6ae3d786388",
+  "sha256": "6289da792299cc78598e6e5f6e75dac1bb76835f7f823c724970ec7b758a0dce",
   "proofBaselineSha256": null,
   "harness": {
     "plugins/fluxpoint/contracts/FixCheckV1.schema.json": "d5c01fe2a4da4f74fcb41d43af1c5c4ee558335fa96ed43da409d44645166506",
-    "plugins/fluxpoint/scripts/compile-graph.py": "b6f0690dfbf421054a149572609fc7724f4959a96e08dca991034307507274df",
-    "plugins/fluxpoint/scripts/repair-replay.py": "32794bedc269d75eb0a11d40a749001760d17d0e231edc18a7dda09294b209f6",
-    "plugins/fluxpoint/scripts/repair_subsets.py": "ffc11c8a1f03c071516f1eeb9014b51dba9da8fb4cbe01f5533b9364e31b0c6d",
-    "plugins/fluxpoint/tests/repair-subsets-test.py": "45c0d350c8e015c6b759a8cdd7675d8a3b2739d87adef33428c0b9ead2e22376"
+    "plugins/fluxpoint/scripts/compile-graph.py": "9559d6fca0528b9d6e41b2a78f6b0a6126854863821ad04b8c659df3a0eb5724",
+    "plugins/fluxpoint/scripts/repair-replay.py": "cecf69006d727625d69e36888838a44591b12bbb9c9ba23b76bdd47763722c15",
+    "plugins/fluxpoint/scripts/repair-subsets.js": "e586c2382cfeb0be93082e201ea6cb37d4b70fcbe017bb64f185695b8874f9e1",
+    "plugins/fluxpoint/scripts/repair_subsets.py": "4deaafb3da8d6edd34cd88e1f70f0ec41620339a84fb6ec046ba08af4fb9bde2",
+    "plugins/fluxpoint/tests/repair-origin-test.py": "b525e41c07be435da7cd8991d249c8ab9e08aaaa35f6d8fa7facf64a044beedb",
+    "plugins/fluxpoint/tests/repair-subsets-test.py": "16da525db09f00a8dfb87334bd623c06b9609f5bf36cc910660636177d728dbb",
+    "plugins/fluxpoint/tests/repair_proof_fixture.py": "dc35ea54fec1ab578e5379af029fb657106fddc432ea6fd08552d2102f1c0e85"
   },
   "lockFormat": 2
 }

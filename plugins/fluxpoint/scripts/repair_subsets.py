@@ -120,12 +120,10 @@ def diagnose(root, context, frozen, evidence, observe, directory):
         receipt['attempts'].append(row)
         try:
             row['tree'] = tree(latest[k] for k in subset)
-            # Reuse the same base-archive and git-apply path as every origin
-            # observation; the checkout never runs in the private object store.
-            patch = directory / 'subset.diff'
-            patch.write_bytes(git('diff', '--cached', '--binary', '--no-renames',
-                                  '--no-ext-diff', '--no-textconv', base, '--'))
-            obs = observe(str(patch) if patch.stat().st_size else None)
+            # Use the same ordered patch bytes in both the private index and
+            # the command's base archive. Re-serializing a diff through user
+            # Git settings can change prefixes and apply it to different paths.
+            obs = observe([frozen[latest[k]['patch']] for k in subset])
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError) as exc:
             row.update(status='inconclusive', reason=str(exc)[:500])
             return None

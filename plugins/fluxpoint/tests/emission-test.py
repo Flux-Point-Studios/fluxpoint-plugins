@@ -27,6 +27,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(PLUGIN, "scripts"))
 
 spec = importlib.util.spec_from_file_location(
     "compile_graph", os.path.join(PLUGIN, "scripts", "compile-graph.py")
@@ -364,6 +365,10 @@ probe("repeat", "reframeAfter", REPEAT_BASE, setrepeat(classBy=["defectClass"], 
 # Repair rules cannot silently degrade into discovery rules.
 probe("repeat", "until", REPEAT_BASE, setrepeat(until="verdict == 'SHIP'"))
 probe("repeat", "integrate", REPEAT_BASE, setrepeat(integrate=["merge", "review"]))
+with open(os.path.join(PLUGIN, "templates", "WORK.repair.md"), encoding="utf-8") as template:
+    integration = cg.extract_ir(template.read())
+probe("repeat", "subsetAttempts", integration,
+      lambda ir: next(n["repeat"] for n in ir["nodes"] if "repeat" in n).update(subsetAttempts=4))
 
 # ----------------------------------------------------------- budget fields
 probe("budget", "maxNodes", NODE_BASE, lambda ir: ir["budget"].update(maxNodes=1))
@@ -417,7 +422,7 @@ probed = {
         "decides", "honors", "memory", "reduce", "cites", "lane", "fresh", "repository", "branch", "pushes", "replay",
         "probe", "sameShaAs", "resume",
     },
-    "repeat": {"untilDryRounds", "maxRounds", "dedupeBy", "until", "integrate", "classBy", "reframeAfter", "severityFloor"},
+    "repeat": {"untilDryRounds", "maxRounds", "dedupeBy", "until", "integrate", "classBy", "reframeAfter", "severityFloor", "subsetAttempts"},
     "reduce": {"from", "over", "dedupeBy", "sortBy", "order", "topK"},
     "memory": {"seed", "emit", "key", "priors", "classBy"},
     "release": {"instructions", "proofContract", "whyNotAgent"},

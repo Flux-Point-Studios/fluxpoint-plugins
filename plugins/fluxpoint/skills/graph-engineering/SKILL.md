@@ -743,7 +743,10 @@ to park on a person for want of a gate that fits one call.
   with the same case and valid control. Each invocation can run up to the declared number of extra subsets for
   one finding. Required origin observations still run.
   `originEvidence.subsetDiagnosis` records attempted members, tree, control and
-  case results. A one-minimal set reproduced the case and every direct removal
+  case results. The workflow checks the reviewer-reported observations against
+  the pinned members, digests and required removal controls and marks missing
+  or inconsistent diagnoses unresolved. These diagnostics carry no native
+  attestation or gate credit. A one-minimal set reproduced the case and every direct removal
   defended it. Other failing combinations may exist. A conflict, differing
   integrated tree or incomplete search reports the uncertainty. Failed merged
   checks still reopen the required slices. `graph-run` stamps

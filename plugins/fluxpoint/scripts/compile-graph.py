@@ -3979,6 +3979,9 @@ def emit(ir, contracts, imports_resolved=None, specification=None, graph_file=No
         a("const FIX_ORIGINS = []")
         with open(os.path.join(os.path.dirname(__file__), "repair-origins.js"), encoding="utf-8") as helpers:
             a(helpers.read())
+        if any('subsetAttempts' in n['repeat'] for n in repair_loops(ir)):
+            with open(os.path.join(os.path.dirname(__file__), "repair-subsets.js"), encoding="utf-8") as helpers:
+                a(helpers.read())
         a("const REPAIR_DIFF_REVIEWS = []")
         plugin_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         # An absolute bash, not a bare `bash`: a seat may hand this argv to a
@@ -5327,6 +5330,9 @@ def emit_repair(n, ir, specification=False, replay_runtime=False):
             a("    const attribution = repairCheckOrigins(integrated, originContext)")
             a(f"    if (attribution.issue) {{ INCOMPLETE = true; note({js_str(review['id'])}, 'ORIGIN-UNPROVEN', attribution.issue, {{ item: '_integration', round: round_{var} }}); return summary('INCOMPLETE') }}")
 
+            if 'subsetAttempts' in rep:
+                a("    if (integrated.verdict !== 'PASS') integrated = repairReviewedSubsets(integrated, originContext)")
+                a(f"    RESULTS[{js_str(review['id'])}] = integrated")
             a(f"    note({js_str(review['id'])}, 'ORIGIN-TALLY', 'merged-tree origin replay completed', {{ item: '_integration', round: round_{var}, origins: attribution.origins }})")
 
         a(f"    const integrationFailed = integrated[{js_str(mfield)}] {mop} {mlit}")
