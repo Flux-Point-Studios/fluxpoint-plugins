@@ -52,6 +52,7 @@ The JSON packet has these fields:
 For example, `"restartPins": ["reject-stale-spec"]` selects the full statement
 of that requirement. Run the usual `--lock` after changing the selection.
 Both SessionStart commands use the same active packet selection as `--run`.
+Stock Codex 0.172.0 needs the [project startup hook configuration](../../../docs/runtimes.md#codex-01720-project-level-startup-hooks).
 They emit the packet SHA-256 and the selected ids and resolved statements
 before any clock, compaction notice, blocker, or recalled lesson. An empty
 or omitted list adds no prefix. The remaining status summary keeps its

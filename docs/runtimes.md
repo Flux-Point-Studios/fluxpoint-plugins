@@ -26,6 +26,44 @@ extra files cost nothing on the runtime that does not use them.
 agree on name, version and description, and that every command has its
 Codex entry point.
 
+## Codex 0.172.0 project-level startup hooks
+
+Stock Codex CLI 0.172.0 discovers the installed plugins and their skills, but
+its [plugin loader](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core-plugins/src/loader.rs#L941-L953)
+returns an empty bundled hook list for the root Agent Plugins manifest format.
+This affects both Flux Point and Substrate. An isolated installation also
+reproduced this behavior on 0.172.0-alpha.2.
+
+In an affected client, open `/hooks` in the project and check for
+`inject-state.sh`, `substrate-graph.mjs --check` and `memory-lint.mjs`.
+For each missing startup handler, add its entry below to the project's
+`.codex/hooks.json`. Preserve existing handlers and other events. Substitute
+absolute paths to the reviewed plugin installation or a pinned checkout.
+The examples show a checkout under `/opt/fluxpoint-plugins`.
+
+```json
+{
+  "hooks": {
+    "SessionStart": [{
+      "hooks": [
+        {"type": "command", "command": "bash '/opt/fluxpoint-plugins/plugins/fluxpoint/scripts/inject-state.sh'", "timeout": 15},
+        {"type": "command", "command": "node '/opt/fluxpoint-plugins/plugins/substrate/scripts/substrate-graph.mjs' --check", "timeout": 30},
+        {"type": "command", "command": "node '/opt/fluxpoint-plugins/plugins/substrate/scripts/memory-lint.mjs'", "timeout": 15}
+      ]
+    }]
+  }
+}
+```
+
+Start a fresh Codex session in the workspace, review the new hook commands
+under the client's normal project and hook trust settings, and check that
+each command appears once. This wires startup context only. Other declared
+events, including the Stop gate, require separate runtime support or
+configuration. Review these entries when changing versions or plugin paths;
+remove the manual entry for any handler the client now loads from the plugin.
+On 0.172.0 a local-provider acceptance run with installed plugin paths
+delivered the locked prefix and Substrate graph summary to the model request.
+
 ## Where they differ, and what the adapter does
 
 **File edits.** Claude Code's `Write`, `Edit` and `MultiEdit` payloads carry
