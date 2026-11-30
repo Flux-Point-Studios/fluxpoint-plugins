@@ -8,10 +8,12 @@ Target classes come only from the compiler context. Optional --target-class
 arguments assert that same set; they cannot choose a different attribution.
 The control must exit 0. The attack exits 1 when the harm reproduces, 0 when
 it is defended; every other exit, missing patch or failed control is INCOMPLETE.
-Each complete patch is applied separately to a new base archive, never composed
-with earlier round patches. stdout is JSON origin/introducedIn/originEvidence.
+Origin replay tests each complete patch separately. Integrated contexts with
+subsetAttempts additionally replay selected combinations after checking the
+integrated tree. stdout is JSON origin/introducedIn/originEvidence.
 """
 import argparse
+import contextlib
 import io
 import json
 import locale
@@ -24,6 +26,7 @@ import tarfile
 import tempfile
 import time
 
+import repair_subsets
 from process_tree import CleanupPending, ProcessTree, shell_argv, remove_tree
 
 
@@ -127,27 +130,40 @@ def replay(root, context, defect_class, targets, control, command, timeout):
     if base != context['base']:
         raise ValueError('context base must be the resolved launch commit')
     archive = subprocess.run(['git', 'archive', base], cwd=root, capture_output=True, check=True).stdout
-    evidence = dict(base=dict(snapshot=base, **observe(archive, None, control, command, timeout)),
-                    rounds=[], targetClasses=targets)
-    seen = set()
-    for patch in context['patches']:
-        if (not isinstance(patch, dict) or type(patch.get('round')) is not int or patch['round'] < 1
-                or not text(patch.get('item')) or not text(patch.get('patch'))):
-            raise ValueError('invalid actual patch identity')
-        key = (patch['item'], patch['round'], patch['patch'])
-        if key in seen:
-            raise ValueError('duplicate actual patch identity')
-        seen.add(key)
-        evidence['rounds'].append(dict(patch, **observe(archive, patch['patch'], control, command, timeout)))
-    integrated = context.get('integrated')
-    if integrated:
-        evidence['integrated'] = dict(integrated, **observe(archive, integrated['patch'], control, command, timeout))
-        current = evidence['integrated']
-    else:
-        current = next((p for p in evidence['rounds'] if all(p.get(k) == context.get('current', {}).get(k)
-                       for k in ('item', 'round', 'patch'))), None)
-    if not current or not current['reproduces']:
-        raise ValueError('the claimed harm does not reproduce on the current patch')
+    opted_in = 'subsetAttempts' in context
+    if opted_in and (not context.get('integrated') or type(context['subsetAttempts']) is not int
+                     or not 1 <= context['subsetAttempts'] <= repair_subsets.MAX_ATTEMPTS):
+        raise ValueError('subsetAttempts requires an integrated patch and an integer from 1 to 16')
+
+    def case(path):
+        return observe(archive, path, control, command, timeout)
+
+    scratch = tempfile.TemporaryDirectory(prefix='fluxpoint-subsets-') if opted_in else contextlib.nullcontext()
+    with scratch as directory:
+        frozen = repair_subsets.freeze_patches(context, Path(directory)) if opted_in else {}
+        evidence = dict(base=dict(snapshot=base, **case(None)),
+                        rounds=[], targetClasses=targets)
+        seen = set()
+        for patch in context['patches']:
+            if (not isinstance(patch, dict) or type(patch.get('round')) is not int or patch['round'] < 1
+                    or not text(patch.get('item')) or not text(patch.get('patch'))):
+                raise ValueError('invalid actual patch identity')
+            key = (patch['item'], patch['round'], patch['patch'])
+            if key in seen:
+                raise ValueError('duplicate actual patch identity')
+            seen.add(key)
+            evidence['rounds'].append(dict(patch, **case(frozen.get(patch['patch'], patch['patch']))))
+        integrated = context.get('integrated')
+        if integrated:
+            evidence['integrated'] = dict(integrated, **case(frozen.get(integrated['patch'], integrated['patch'])))
+            current = evidence['integrated']
+        else:
+            current = next((p for p in evidence['rounds'] if all(p.get(k) == context.get('current', {}).get(k)
+                           for k in ('item', 'round', 'patch'))), None)
+        if not current or not current['reproduces']:
+            raise ValueError('the claimed harm does not reproduce on the current patch')
+        if opted_in:
+            evidence['subsetDiagnosis'] = repair_subsets.diagnose(root, context, frozen, evidence, case, Path(directory))
     result = {'originEvidence': evidence}
     if evidence['base']['reproduces']:
         result['origin'] = 'incomplete-fix' if defect_class in targets else 'pre-existing'

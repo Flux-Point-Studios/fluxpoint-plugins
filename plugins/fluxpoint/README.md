@@ -319,7 +319,8 @@ The same preflight checks [machine health](../../docs/box-health.md) before
 launch or resume, and the watchdog samples it on every poll.
 
 The [repair campaign](templates/WORK.repair.md) separates implementation from
-independent fix checks, replay and repair evidence. Compact manifests bind
+independent fix checks, replay and repair evidence. A repair graph can set
+`repeat.subsetAttempts` to diagnose failing patch combinations in a fresh archive. Compact manifests bind
 review scope to patch bytes, each resume writes fresh artifacts, and a fixed
 helper runs packet checks in the reviewed snapshot before PASS counts. Repair
 context values have an enforced, explicitly priced `budget.repairContextBytes` bound. Direct repairs outside a

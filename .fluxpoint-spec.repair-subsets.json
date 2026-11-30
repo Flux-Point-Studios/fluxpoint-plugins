@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "goal": "Narrow a reproduced integration failure to a smaller tested set of repair slices.",
+  "asset": "Independent integration checks and repair-replay.py origin evidence",
+  "scope": ["Bounded diagnostic replays of exact complete patches"],
+  "outOfScope": ["Automatic landing, changing acceptance or skipping required review"],
+  "decisions": [{
+    "id": "subset-replay", "status": "defaulted", "dependsOn": [],
+    "record": {
+      "question": "Where should subset diagnosis run?",
+      "options": [
+        {"option":"origin-replay","argued_by":"model","strongest_objection":"Extra executions increase the time taken by each reproduced integration finding."},
+        {"option":"worker-votes","argued_by":"model","strongest_objection":"Agent opinions do not reproduce the failing case on the candidate subsets."}
+      ],
+      "chosen":"origin-replay","rationale":"The independent checker already runs the same control and failing command against the base, individual patches and the integrated patch.",
+      "overturned_prior":false,"frozen_by":"none","reversible":true,
+      "evidence":["plugins/fluxpoint/scripts/repair-replay.py"]
+    },
+    "costs":[
+      {"option":"origin-replay","cost":"Additional bounded control and case executions","basis":"estimate","evidence":["Existing snapshot replay helper"]},
+      {"option":"worker-votes","cost":"Additional model seats for each failed integration","basis":"estimate","evidence":["Existing independent repair checker"]}
+    ]
+  }],
+  "requirements":[{
+    "id":"bounded-subsets","statement":"An opted-in integration replay identifies an observed reproducing subset on digest-pinned inputs or reports incomplete search. It preserves the authoritative review outcome.",
+    "decisions":["subset-replay"],"checks":["subset-tests"],
+    "counterexample":"Both halves pass alone and the checker blames a single component without reproducing the failure there."
+  }],
+  "checks":[{
+    "id":"subset-tests","kind":"test","argv":["{python}","plugins/fluxpoint/tests/repair-subsets-test.py"],
+    "scope":"Git snapshot composition, immutable patch identities, bounds, interactions, and graph compiler opt-in",
+    "assumptions":["Check commands and controls are supplied by the independent checker and are repeatable"],
+    "timeoutSeconds":120
+  }],
+  "harnessInputs":[
+    "plugins/fluxpoint/scripts/repair_subsets.py",
+    "plugins/fluxpoint/scripts/repair-replay.py",
+    "plugins/fluxpoint/scripts/compile-graph.py",
+    "plugins/fluxpoint/contracts/FixCheckV1.schema.json"
+  ],
+  "challenges":[{
+    "claim":"The integrator may have resolved a conflict or introduced a new change.",
+    "resolution":"Compare the composed full tree to the measured integrated tree before attributing any subset."
+  }]
+}

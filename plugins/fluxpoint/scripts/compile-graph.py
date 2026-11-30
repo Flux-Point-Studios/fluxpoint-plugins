@@ -66,7 +66,7 @@ ISOLATION = {True, "worktree", "measure"}
 ACTORS = {"agent", "human", "third-party"}
 RELEASE_FIELDS = {"instructions", "proofContract", "whyNotAgent"}
 WAKE_FIELDS = {"check", "everyMinutes", "deadline"}
-REPEAT_FIELDS = {"untilDryRounds", "maxRounds", "dedupeBy", "until", "integrate", "classBy", "reframeAfter", "severityFloor"}
+REPEAT_FIELDS = {"untilDryRounds", "maxRounds", "dedupeBy", "until", "integrate", "classBy", "reframeAfter", "severityFloor", "subsetAttempts"}
 # A reduce node is deterministic code between agents: dedupe, rank, cut.
 # Use models for ambiguity and code for plumbing — a synthesis node that
 # receives every raw fan-out item pays a reasoning model to do a Set's job.
@@ -1396,6 +1396,13 @@ def validate(ir, contracts, gates=None, agents=None, specification=None, embedde
             if n.get('reduce') or n.get('actor', 'agent') != 'agent':
                 f.append(f"{where}: cites requires an independent agent node")
         f += _unknown(f"{where} repeat", n.get("repeat"), REPEAT_FIELDS)
+        rep = n.get('repeat')
+        if isinstance(rep, dict) and 'subsetAttempts' in rep:
+            integration = repair_integrations(n)
+            review = next((node for node in nodes if len(integration) == 2 and node.get('id') == integration[1]), {})
+            if ('until' not in rep or review.get('contract') != 'FixCheckV1'
+                    or type(rep['subsetAttempts']) is not int or not 1 <= rep['subsetAttempts'] <= 16):
+                f.append(f"{where}: repeat.subsetAttempts requires a repair integration with a FixCheckV1 reviewer and an integer from 1 to 16")
         f += _unknown(f"{where} release", n.get("release"), RELEASE_FIELDS)
         f += _unknown(f"{where} wake", n.get("wake"), WAKE_FIELDS)
         if "lane" in n and (not isinstance(n['lane'], str) or not IDENT.fullmatch(n['lane'])):
@@ -5277,8 +5284,12 @@ def emit_repair(n, ir, specification=False, replay_runtime=False):
         a("    const mergedIssue = repairContextIssue(merged)")
         a(f"    if (mergedIssue) {{ INCOMPLETE = true; note({js_str(review['id'])}, 'CONTEXT-LIMIT', mergedIssue); return summary('INCOMPLETE') }}")
         a(f"    const originContext = {{ base: BASE.sha, item: '_integration', round: round_{var}, patches: passed_{var}.flatMap(state => state.patches || []), integrated: {{ item: '_integration', round: round_{var}, patch: roundDir + 'patch.diff', patchSha256: merged.patchSha256 }}, targetClasses: [...new Set(passed_{var}.flatMap(state => state.targetClasses || []))], operationalBounds: repairCombineBounds(passed_{var}.map(state => state.operationalBounds)), severityFloor: {js_str(rep.get('severityFloor', 'MEDIUM'))} }}")
+        if 'subsetAttempts' in rep:
+            a(f"    originContext.subsetAttempts = {int(rep['subsetAttempts'])}")
         a("    const originBrief = 'ORIGIN REPLAY CONTEXT: ' + JSON.stringify(originContext) + '\\nReplay bare base and EVERY component patch separately on fresh base archives, then the complete integrated patch. Only a harm absent from base and all component patches but reproduced on the integrated patch is cross-slice. Attack the complete sharedResources writer/reader list from the integration result.\\n'")
 
+        if 'subsetAttempts' in rep:
+            a("    const subsetBrief = 'For every reproduced runtime integration finding, run repair-replay.py with this exact context, control and command. Preserve its originEvidence.subsetDiagnosis in the finding. The subset receipts guide diagnosis only.\\n'")
         a(f"    if (requiredClasses.length && !validReframe_{var}(merged.reframe, requiredClasses)) {{ INCOMPLETE = true; note({js_str(review['id'])}, 'REFRAME-REQUIRED', 'third narrow integration patch refused'); return summary('REFRAME-REQUIRED') }}")
         if ir.get("treeGuard", True):
             a(f"    if (!await treeCheck(`integration {nid} round ${{round_{var}}}`, {js_str(phase_name)})) return summary(TREE.unknown ? 'TREE-UNKNOWN' : 'TREE-MOVED')")
@@ -5290,7 +5301,8 @@ def emit_repair(n, ir, specification=False, replay_runtime=False):
         else:
             proof_brief = ""
         checker_spawn = "repairCheckedSpawn(originContext, patchManifest, " if review.get("contract") == "FixCheckV1" else "spawn("
-        a(f"    let integrated = await {checker_spawn}originBrief + {proof_brief}reframeBrief + {prompt(review, 'merged')}, {opts(review, ir, review.get('phase', phase_name), '`' + review['id'] + ':r${round_' + var + '}`')})")
+        subset_brief = "subsetBrief + " if 'subsetAttempts' in rep else ""
+        a(f"    let integrated = await {checker_spawn}originBrief + {subset_brief}{proof_brief}reframeBrief + {prompt(review, 'merged')}, {opts(review, ir, review.get('phase', phase_name), '`' + review['id'] + ':r${round_' + var + '}`')})")
         a(f"    RESULTS[{js_str(review['id'])}] = integrated")
         a("    if (!integrated) { INCOMPLETE = true; return summary(DECLINED ? 'BUDGET-EXHAUSTED' : 'NODE-DEAD') }")
         if review.get("contract") == "RedTeamV1":

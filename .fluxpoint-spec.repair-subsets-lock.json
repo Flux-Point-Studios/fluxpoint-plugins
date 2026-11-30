@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "sha256": "a0c1a57f82a96bd7bde9b894ac341f1d677fbf2afce58eb76470c6ae3d786388",
+  "proofBaselineSha256": null,
+  "harness": {
+    "plugins/fluxpoint/contracts/FixCheckV1.schema.json": "d5c01fe2a4da4f74fcb41d43af1c5c4ee558335fa96ed43da409d44645166506",
+    "plugins/fluxpoint/scripts/compile-graph.py": "b6f0690dfbf421054a149572609fc7724f4959a96e08dca991034307507274df",
+    "plugins/fluxpoint/scripts/repair-replay.py": "32794bedc269d75eb0a11d40a749001760d17d0e231edc18a7dda09294b209f6",
+    "plugins/fluxpoint/scripts/repair_subsets.py": "ffc11c8a1f03c071516f1eeb9014b51dba9da8fb4cbe01f5533b9364e31b0c6d",
+    "plugins/fluxpoint/tests/repair-subsets-test.py": "45c0d350c8e015c6b759a8cdd7675d8a3b2739d87adef33428c0b9ead2e22376"
+  },
+  "lockFormat": 2
+}
