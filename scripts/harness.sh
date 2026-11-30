@@ -379,6 +379,7 @@ print(p.replace(os.sep, "/"))' "$f" 2>/dev/null || true)"
     step "compiled witness identity (executed)" "$FPL_PY" "$PLUGIN/tests/plugin-identity-test.py"
     step "hybrid recall pipeline (executed)" "$FPL_PY" "$PLUGIN/tests/recall-test.py"
     step "warm prompt recall (executed)" "$FPL_PY" "$PLUGIN/tests/prompt-recall-daemon-test.py"
+    step "locked SessionStart requirements (executed)" "$FPL_PY" "$PLUGIN/scripts/specification.py" --spec .fluxpoint-spec.session-prefix.json --run
     step "recall project/config isolation (executed)" "$FPL_PY" "$PLUGIN/tests/recall-isolation-test.py"
     step "recall source maintenance (executed)" "$FPL_PY" "$PLUGIN/tests/recall-maintenance-test.py"
     step "durable memory storage (executed)" "$FPL_PY" "$PLUGIN/tests/memory-storage-test.py"

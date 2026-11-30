@@ -45,6 +45,27 @@ The JSON packet has these fields:
 | `checks` | Commands run without a shell from the repository root |
 | `challenges` | Material objections and their resolutions |
 | `harnessInputs` | Optional list of additional repository files or directories executed checks depend on; directories expand to tracked files |
+| `restartPins` | Optional ordered list of distinct requirement ids to display at SessionStart |
+
+### Restart pins
+
+For example, `"restartPins": ["reject-stale-spec"]` selects the full statement
+of that requirement. Run the usual `--lock` after changing the selection.
+Both SessionStart commands use the same active packet selection as `--run`.
+Stock Codex 0.172.0 needs the [project startup hook configuration](../../../docs/runtimes.md#codex-01720-project-level-startup-hooks).
+They emit the packet SHA-256 and the selected ids and resolved statements
+before any clock, compaction notice, blocker, or recalled lesson. An empty
+or omitted list adds no prefix. The remaining status summary keeps its
+existing limits.
+
+The lock validates a maximum of 4,096 UTF-8 bytes for the entire prefix,
+including the header, item labels and final blank line. Duplicate or unknown
+ids and oversized selections fail the lock. SessionStart checks the packet
+bytes, each referenced file used by the selected statements, and the rendered
+prefix digest. A stale selection yields a diagnostic and the ordinary status
+summary. The hook reads the prefix without running packet checks. Identical
+inputs give identical prefix bytes in this hook's stdout. Host prompt assembly
+and provider cache accounting are outside that guarantee.
 
 A decision contains `id`, `status` (`defaulted`, `user-confirmed`, or
 `blocked` while drafting), `dependsOn` (decision ids), `record` (the existing

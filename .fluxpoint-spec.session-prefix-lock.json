@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "sha256": "3f76dd009c799084022383fd5774db774694a88d307539ff4601f419943689b9",
+  "proofBaselineSha256": null,
+  "harness": {
+    "plugins/fluxpoint/tests/session-prefix-test.py": "2a0ff1454fe1c4d1e2ed21c962f6547f7a9fcab66ecc4a09b4f237951d84ad22",
+    "plugins/fluxpoint/tests/specification-test.py": "7e1b9d410c19c30e93f4deee5bca6e9dd3e105e8daee2b5d3998efa1bedc02e3"
+  },
+  "lockFormat": 2
+}

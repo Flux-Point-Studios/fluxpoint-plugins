@@ -53,7 +53,9 @@ rows; own reruns name the claim under test. See
   injection, `UserPromptSubmit` recall (dark by default), a `PreToolUse`
   credential gate on `Bash`, `PostToolUse` scoped verification on file
   writes and execution attestation on `Bash`, a `PreCompact` compaction
-  gate, and the `Stop` Definition-of-Done gate.
+  gate, and the `Stop` Definition-of-Done gate. Campaigns can select
+  [locked requirement statements](references/spec-format.md#restart-pins)
+  to appear before the live SessionStart summary.
 - `scripts/` — the hooks and what they call.
   - Loop: `lib.sh`, `inject-state.sh`, `verify-changed.sh`, `dod-gate.sh`,
     `precompact.sh`, `prompt-recall.sh`, `evidence.py` (the gate authors

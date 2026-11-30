@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "goal": "Restore selected locked requirements before live session context.",
+  "asset": "The Fluxpoint SessionStart hook and locked requirement packet.",
+  "scope": [
+    "Rendering complete pinned requirements from the active packet through both hook manifests."
+  ],
+  "outOfScope": [
+    "Provider cache accounting and other plugins' hook order."
+  ],
+  "decisions": [
+    {
+      "id": "select-requirements",
+      "status": "defaulted",
+      "dependsOn": [],
+      "record": {
+        "question": "How should campaigns choose startup rules?",
+        "options": [
+          {
+            "option": "requirement-ids",
+            "argued_by": "model",
+            "strongest_objection": "Authors have to select the requirements."
+          },
+          {
+            "option": "all-requirements",
+            "argued_by": "model",
+            "strongest_objection": "Large packets can exceed the startup budget."
+          }
+        ],
+        "chosen": "requirement-ids",
+        "rationale": "Ordered ids reuse reviewed statements and keep the complete prefix bounded.",
+        "overturned_prior": false,
+        "frozen_by": "none",
+        "reversible": true,
+        "evidence": [
+          "specification.py already binds requirement statements and their referenced files."
+        ]
+      },
+      "costs": [
+        {
+          "option": "requirement-ids",
+          "cost": "One list to maintain.",
+          "basis": "estimate",
+          "evidence": [
+            "One selection per locked packet."
+          ]
+        },
+        {
+          "option": "all-requirements",
+          "cost": "Injected bytes grow with packet size.",
+          "basis": "estimate",
+          "evidence": [
+            "The current packet format has no maximum requirement count."
+          ]
+        }
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "stable-locked-prefix",
+      "statement": "Both SessionStart manifests emit the same bounded, complete ordered pins before volatile context, reject invalid selections, and withhold unverified statements while preserving legacy startup.",
+      "decisions": [
+        "select-requirements"
+      ],
+      "checks": [
+        "hook-contract"
+      ],
+      "counterexample": "A changed referenced file is injected as locked policy after compaction."
+    }
+  ],
+  "checks": [
+    {
+      "id": "hook-contract",
+      "kind": "runtime",
+      "argv": [
+        "{python}",
+        "plugins/fluxpoint/tests/session-prefix-test.py"
+      ],
+      "scope": "Lock a disposable packet and execute both registered SessionStart shell commands.",
+      "assumptions": [
+        "A host consumes the output of its registered hook."
+      ],
+      "timeoutSeconds": 60
+    }
+  ],
+  "harnessInputs": [
+    "plugins/fluxpoint/tests/specification-test.py"
+  ],
+  "challenges": [
+    {
+      "claim": "A deterministic hook prefix alone cannot establish provider cache reuse.",
+      "resolution": "Check emitted bytes directly and limit the guarantee to this hook."
+    }
+  ]
+}
