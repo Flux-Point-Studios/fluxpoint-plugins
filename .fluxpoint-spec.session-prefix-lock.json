@@ -3,7 +3,7 @@
   "sha256": "3f76dd009c799084022383fd5774db774694a88d307539ff4601f419943689b9",
   "proofBaselineSha256": null,
   "harness": {
-    "plugins/fluxpoint/tests/session-prefix-test.py": "46d4302a30b55e43d51ecd12ee5e548ac8da6ee4ba90ce27906b0f9a237adddd",
+    "plugins/fluxpoint/tests/session-prefix-test.py": "ebe1c6a5e62dfb4a9f58df9ea8140fda1c54312a029c352ad4a067c086c96c20",
     "plugins/fluxpoint/tests/specification-test.py": "7e1b9d410c19c30e93f4deee5bca6e9dd3e105e8daee2b5d3998efa1bedc02e3"
   },
   "lockFormat": 2

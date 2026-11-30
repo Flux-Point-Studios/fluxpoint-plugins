@@ -36,12 +36,13 @@ class RestartTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(SPEC), '--graph', 'WORK.md', '--lock'],
                               cwd=self.root, capture_output=True, encoding='utf-8')
 
-    def hook(self, runtime='claude', source='startup'):
+    def hook(self, runtime='claude', source='startup', extra_env=None):
         name = 'hooks.json' if runtime == 'claude' else 'codex-hooks.json'
         manifest = json.loads((PLUGIN / 'hooks' / name).read_text())
         cmd = manifest['hooks']['SessionStart'][0]['hooks'][0]['command']
         env = dict(os.environ, HOME=str(self.root.parent), CLAUDE_PLUGIN_ROOT=str(PLUGIN),
                    FPL_RECALL_INJECT='0', FPL_DISABLE='0')
+        env.update(extra_env or {})
         env.pop('CLAUDE_PROJECT_DIR', None)
         if runtime == 'claude':
             env['CLAUDE_PROJECT_DIR'] = str(self.root)
@@ -81,6 +82,41 @@ class RestartTests(unittest.TestCase):
         self.assertEqual(self.lock().returncode, 0)
         output = self.hook()
         self.assertNotIn(b'restart pins', output)
+        self.assertNotIn(b'fluxpoint locked requirements', output)
+
+    def test_legacy_startup_skips_spec_process(self):
+        trace = self.root.parent / 'interpreters'
+        wrapper = self.root.parent / 'trace-python'
+        wrapper.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$TRACE"\n'
+                           'exec "$REAL_PY" "$@"\n')
+        wrapper.chmod(0o755)
+        env = {'FPL_PY': wrapper.as_posix(), 'TRACE': trace.as_posix(),
+               'REAL_PY': Path(sys.executable).as_posix()}
+        self.doc.pop('restartPins')
+        self.assertEqual(self.lock().returncode, 0)
+        for case in ('named-legacy-packet', 'work-only'):
+            with self.subTest(case=case):
+                if case == 'work-only':
+                    self.work.write_text('## Plan\n- [ ] ordinary check\n')
+                trace.write_text('')
+                self.assertIn(b'work context', self.hook(extra_env=env))
+                commands = trace.read_text()
+                self.assertTrue(commands)
+                self.assertNotIn('--restart-prefix', commands)
+
+    def test_escaped_json_keys_loop_header_and_removed_selection(self):
+        self.work.rename(self.root / 'LOOP.md')
+        # The standard packet hash binds its original JSON spelling.
+        self.spec.write_text(json.dumps(self.doc).replace('"restartPins"', r'"\u0072estartPins"'))
+        command = [sys.executable, str(SPEC), '--graph', 'LOOP.md', '--lock']
+        subprocess.run(command, cwd=self.root, capture_output=True, check=True)
+        lock = self.root / 'custom-lock.json'
+        lock.write_text(lock.read_text().replace('"restartPrefixSha256"', r'"\u0072estartPrefixSha256"'))
+        self.assertIn(b'fluxpoint locked requirements', self.hook())
+        self.doc.pop('restartPins')
+        self.spec.write_text(json.dumps(self.doc))
+        output = self.hook()
+        self.assertIn(b'restart pins unavailable', output)
         self.assertNotIn(b'fluxpoint locked requirements', output)
 
     def test_invalid_and_oversized_pins_fail_lock(self):

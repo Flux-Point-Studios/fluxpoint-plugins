@@ -32,8 +32,37 @@ find "$sd" -maxdepth 1 \( -name '*.dirty' -o -name '*.blocks' -o -name '*.base' 
   || printf '%s\n%s\n' "$(fpl_memory_sha)" "$(fpl_aux_sha "$sid")" \
        >"$sd/$sid.cwin" 2>/dev/null
 
+# Only a negative filter. Leave unusual paths, escaped JSON keys, file errors,
+# and every possible pin to the canonical packet reader. It alone emits text.
+fpl_may_have_restart_pins() {
+  local state header packet file status
+  local packets=(.fluxpoint-spec.json) files=()
+  for state in WORK.md LOOP.md; do
+    [ -f "$state" ] || continue
+    [ -r "$state" ] || return 0
+    # Fenced examples or both state files can add candidates, never remove one.
+    while IFS= read -r header; do
+      [[ "$header" =~ ^SPEC:[[:blank:]]*(\./)?([A-Za-z0-9_.-]+\.json)[[:space:]]*$ ]] || return 0
+      packets+=("${BASH_REMATCH[2]}")
+    done < <(LC_ALL=C grep -a '^SPEC:' -- "$state")
+  done
+  for packet in "${packets[@]}"; do
+    for file in "$packet" "${packet%.json}-lock.json"; do
+      [ -L "$file" ] && return 0
+      [ -e "$file" ] || continue
+      [ -f "$file" ] && [ -r "$file" ] || return 0
+      files+=("$file")
+    done
+  done
+  [ "${#files[@]}" -gt 0 ] || return 1
+  # A key can spell any of its ASCII characters as a JSON Unicode escape.
+  LC_ALL=C grep -aEq 'restart(Pins|PrefixSha256)|\\u00[0-7][[:xdigit:]]' -- "${files[@]}"
+  status=$?
+  [ "$status" -ne 1 ]
+}
+
 # Verified pins precede every volatile line, including the compaction notice.
-if [ -f WORK.md ] || [ -f LOOP.md ] || [ -f .fluxpoint-spec.json ] || [ -f .fluxpoint-spec-lock.json ]; then
+if fpl_may_have_restart_pins; then
   "$FPL_PY" "$here/specification.py" --restart-prefix 2>/dev/null \
     || echo "- Locked restart pins unavailable; inspect the active requirement packet and its lock."
 fi
