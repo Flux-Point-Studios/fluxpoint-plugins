@@ -102,7 +102,9 @@ def read_manifest(path):
 
 
 def git(repo, *args):
-    command = ['git', '-C', str(repo), *args]
+    # CI may mount the explicitly selected repository with a different owner.
+    # Trust exactly this path for this invocation, without changing global config.
+    command = ['git', '-c', 'safe.directory=' + repo.as_posix(), '-C', str(repo), *args]
     # Hooks can inherit the caller's real index/worktree. Git revision aliases
     # (replace refs) would also let source discovery and clone checkout disagree.
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
@@ -170,7 +172,8 @@ def capture(repo, identity, seed_fixture, root, spec, slot, executable_sha):
     shutil.copytree(seed_fixture, fixture)
     # A separate repository per observation isolates refs, ignored files, Git common-dir
     # memory and modifications made by an adapter. Preparation is outside its metrics.
-    git(root, 'clone', '--quiet', '--shared', '--no-checkout', '--', str(repo), str(source))
+    git(repo, '-c', 'safe.directory=' + (repo / '.git').as_posix(), 'clone',
+        '--quiet', '--shared', '--no-checkout', '--', str(repo), str(source))
     git(source, '-c', 'advice.detachedHead=false', 'checkout', '--quiet', '--detach', identity['commit'])
     commit, tree_id = git(source, 'rev-parse', 'HEAD', 'HEAD^{tree}').decode().splitlines()
     require((commit, tree_id) == (identity['commit'], identity['tree']), 'checkout differs from selected revision')
