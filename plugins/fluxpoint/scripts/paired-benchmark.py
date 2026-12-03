@@ -231,6 +231,15 @@ def observations(sample, spec):
     return obj
 
 
+def finite_median(values):
+    require(all(math.isfinite(v) for v in values), 'paired comparison exceeds the finite numeric range')
+    middle = statistics.median(values)
+    if not math.isfinite(middle):
+        # The sum of the middle two finite values may overflow before halving.
+        middle = 2 * statistics.median([v / 2 for v in values])
+    return middle
+
+
 def evaluate_samples(spec, samples):
     errors, matched, workload = [], {}, None
     expected = list(schedule(spec))
@@ -255,16 +264,20 @@ def evaluate_samples(spec, samples):
     summary = None
     if not errors:
         summary = {}
-        for name, unit in spec['metrics'].items():
-            baseline = [pair['baseline'][name] for pair in matched.values()]
-            candidate = [pair['candidate'][name] for pair in matched.values()]
-            deltas = [c - b for b, c in zip(baseline, candidate)]
-            ratios = [c / b for b, c in zip(baseline, candidate) if b != 0]
-            summary[name] = dict(unit=unit, baselineMedian=statistics.median(baseline),
-                                 candidateMedian=statistics.median(candidate),
-                                 medianPairedDelta=statistics.median(deltas),
-                                 medianPairedRatio=statistics.median(ratios) if len(ratios) == len(baseline) else None)
-        canonical(summary)
+        try:
+            for name, unit in spec['metrics'].items():
+                baseline = [pair['baseline'][name] for pair in matched.values()]
+                candidate = [pair['candidate'][name] for pair in matched.values()]
+                deltas = [c - b for b, c in zip(baseline, candidate)]
+                ratios = [c / b for b, c in zip(baseline, candidate) if b != 0]
+                summary[name] = dict(unit=unit, baselineMedian=finite_median(baseline),
+                                     candidateMedian=finite_median(candidate),
+                                     medianPairedDelta=finite_median(deltas),
+                                     medianPairedRatio=finite_median(ratios) if len(ratios) == len(baseline) else None)
+            canonical(summary)
+        except (ValueError, OverflowError) as exc:
+            errors.append('metric summary: ' + str(exc))
+            summary = None
     return {'valid': not errors, 'errors': errors, 'summary': summary}
 
 
