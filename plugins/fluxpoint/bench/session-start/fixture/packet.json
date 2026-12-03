@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "goal": "Reject unchecked work before implementation",
+  "asset": "The existing graph compiler and harness",
+  "scope": [
+    "Spec enforcement"
+  ],
+  "outOfScope": [
+    "Installing a theorem prover"
+  ],
+  "decisions": [
+    {
+      "id": "enforcement",
+      "status": "defaulted",
+      "dependsOn": [],
+      "record": {
+        "question": "How should the requirement boundary be enforced?",
+        "options": [
+          {
+            "option": "manifest",
+            "argued_by": "model",
+            "strongest_objection": "This option has maintenance and migration costs."
+          },
+          {
+            "option": "prose",
+            "argued_by": "model",
+            "strongest_objection": "This option has maintenance and migration costs."
+          }
+        ],
+        "chosen": "manifest",
+        "rationale": "The compiler already validates structured inputs before it emits code.",
+        "overturned_prior": false,
+        "frozen_by": "none",
+        "reversible": true,
+        "evidence": [
+          "Read scripts/compile-graph.py"
+        ]
+      },
+      "costs": [
+        {
+          "option": "manifest",
+          "cost": "One maintained artifact to review",
+          "basis": "estimate",
+          "evidence": [
+            "Design estimate, not a timing measurement"
+          ]
+        },
+        {
+          "option": "prose",
+          "cost": "One maintained artifact to review",
+          "basis": "estimate",
+          "evidence": [
+            "Design estimate, not a timing measurement"
+          ]
+        }
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "contract-01",
+      "statement": "Keep policy item 01 exact across a campaign restart.",
+      "decisions": [
+        "enforcement"
+      ],
+      "checks": [
+        "spec-tests"
+      ],
+      "counterexample": "A mutating graph compiles with no spec"
+    },
+    {
+      "id": "contract-02",
+      "statement": "Keep policy item 02 exact across a campaign restart.",
+      "decisions": [
+        "enforcement"
+      ],
+      "checks": [
+        "spec-tests"
+      ],
+      "counterexample": "A mutating graph compiles with no spec"
+    },
+    {
+      "id": "contract-03",
+      "statement": "Keep policy item 03 exact across a campaign restart.",
+      "decisions": [
+        "enforcement"
+      ],
+      "checks": [
+        "spec-tests"
+      ],
+      "counterexample": "A mutating graph compiles with no spec"
+    },
+    {
+      "id": "contract-04",
+      "statement": "Keep policy item 04 exact across a campaign restart.",
+      "decisions": [
+        "enforcement"
+      ],
+      "checks": [
+        "spec-tests"
+      ],
+      "counterexample": "A mutating graph compiles with no spec"
+    },
+    {
+      "id": "contract-05",
+      "statement": "Keep policy item 05 exact across a campaign restart.",
+      "decisions": [
+        "enforcement"
+      ],
+      "checks": [
+        "spec-tests"
+      ],
+      "counterexample": "A mutating graph compiles with no spec"
+    },
+    {
+      "id": "contract-06",
+      "statement": "Keep policy item 06 exact across a campaign restart.",
+      "decisions": [
+        "enforcement"
+      ],
+      "checks": [
+        "spec-tests"
+      ],
+      "counterexample": "A mutating graph compiles with no spec"
+    },
+    {
+      "id": "contract-07",
+      "statement": "Keep policy item 07 exact across a campaign restart.",
+      "decisions": [
+        "enforcement"
+      ],
+      "checks": [
+        "spec-tests"
+      ],
+      "counterexample": "A mutating graph compiles with no spec"
+    },
+    {
+      "id": "contract-08",
+      "statement": "Keep policy item 08 exact across a campaign restart.",
+      "decisions": [
+        "enforcement"
+      ],
+      "checks": [
+        "spec-tests"
+      ],
+      "counterexample": "A mutating graph compiles with no spec"
+    },
+    {
+      "id": "contract-09",
+      "statement": "Keep policy item 09 exact across a campaign restart.",
+      "decisions": [
+        "enforcement"
+      ],
+      "checks": [
+        "spec-tests"
+      ],
+      "counterexample": "A mutating graph compiles with no spec"
+    },
+    {
+      "id": "contract-10",
+      "statement": "Keep policy item 10 exact across a campaign restart.",
+      "decisions": [
+        "enforcement"
+      ],
+      "checks": [
+        "spec-tests"
+      ],
+      "counterexample": "A mutating graph compiles with no spec"
+    }
+  ],
+  "checks": [
+    {
+      "id": "spec-tests",
+      "kind": "test",
+      "argv": [
+        "{python}",
+        "-c",
+        "print(\"checked\")"
+      ],
+      "scope": "Spec gate CLI behavior",
+      "assumptions": [],
+      "timeoutSeconds": 10
+    }
+  ],
+  "challenges": [
+    {
+      "claim": "The model could mark every decision accepted",
+      "resolution": "Defaulted is distinct from user-confirmed and grants no consent"
+    }
+  ],
+  "restartPins": [
+    "contract-10",
+    "contract-09"
+  ]
+}

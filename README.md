@@ -147,6 +147,8 @@ can require independent replay evidence before accepting a fix. See the
 - [Deterministic metrics](docs/deterministic-metrics.md): repeated measurements,
   baseline tightening, loop plateau detection and Aiken unit-test costs.
   Slice predictions and measured gains are also reported by `:status`.
+- Compare two Git revisions on the same workload and inspect the raw samples
+  with [paired benchmarks](plugins/fluxpoint/bench/paired-benchmark.md).
 - [Provider recordings](plugins/fluxpoint/references/recordings.md): check
   fixtures against captured response shapes and declared provider counters.
 

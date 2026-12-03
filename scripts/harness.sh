@@ -259,6 +259,8 @@ print(p.replace(os.sep, "/"))' "$f" 2>/dev/null || true)"
         step "relation gate: differential + bite + scan" bash "$PLUGIN/tests/pair-verify-test.sh" ;;
       "$PLUGIN"/scripts/cex.py)
         step "counterexample ledger" bash "$PLUGIN/tests/cex-test.sh" ;;
+      "$PLUGIN"/scripts/paired-benchmark.py | "$PLUGIN"/bench/session-start/* | "$PLUGIN"/tests/paired-benchmark-test.py)
+        step "paired benchmark capture and replay" "$FPL_PY" "$PLUGIN/tests/paired-benchmark-test.py" ;;
       "$PLUGIN"/bench/effort/*)
         step "role effort bench: graders, split, report" "$FPL_PY" "$PLUGIN/tests/effort-bench-test.py" ;;
       "$PLUGIN"/scripts/blueprint-guard.py)
@@ -350,6 +352,7 @@ print(p.replace(os.sep, "/"))' "$f" 2>/dev/null || true)"
     step "counterexample ledger (executed)" bash "$PLUGIN/tests/cex-test.sh"
     step "mutation ratchet (executed)" bash "$PLUGIN/tests/mutation-test.sh"
     step "deterministic metrics + safe tightening (executed)" "$FPL_PY" "$PLUGIN/tests/metric-ratchet-test.py"
+    step "paired benchmark capture and replay" "$FPL_PY" "$PLUGIN/scripts/specification.py" --spec .fluxpoint-spec.paired-benchmark.json --run
     step "pinned Aiken execution metrics (executed)" "$FPL_PY" "$PLUGIN/tests/aiken-metrics-test.py"
     step "Blaster result trust, freshness and concrete replay" "$FPL_PY" "$PLUGIN/tests/blaster-test.py"
     step "seam ratchet (executed)" bash "$PLUGIN/tests/seam-guard-test.sh"
