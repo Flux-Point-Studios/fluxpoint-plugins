@@ -40,6 +40,7 @@ discovery, manifests, delivered surfaces, memory lint and prose checks.
 | Bind CI results to commits and attempts | [Forge evidence, source pins and CI identities](../plugins/fluxpoint/references/forge-evidence.md), [content-bound red retention and fault reruns](../plugins/fluxpoint/references/fault-reruns.md) |
 | Check captured provider shapes and counters | [Recordings](../plugins/fluxpoint/references/recordings.md) |
 | Measure what effort and model each role needs | [Role effort bench](../plugins/fluxpoint/bench/effort/README.md) |
+| Compare performance and correctness across two Git revisions | [Paired benchmarks](../plugins/fluxpoint/bench/paired-benchmark.md) |
 | Measure and tighten deterministic limits | [Metrics, Aiken costs and plateau detection](deterministic-metrics.md), [slice calibration](../plugins/fluxpoint/README.md#calibrating-predicted-gains) |
 | Retrieve lessons and decisions | [Memory and recall](memory-recall.md), [recall command](../plugins/fluxpoint/commands/recall.md) |
 | Work with credential paths | [Secret handling](../plugins/fluxpoint/skills/secret-handling/SKILL.md), [security policy](../SECURITY.md) |

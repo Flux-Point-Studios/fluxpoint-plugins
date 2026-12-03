@@ -337,6 +337,10 @@ integer floors and ceilings, safe tightening and loop plateau detection.
 They complement the correctness harness. Slice predictions and calibration
 are described below.
 
+[Paired benchmarks](bench/paired-benchmark.md) compare two revisions on the same
+workload, record what each produced and retain the observations for replay. The
+first fixture measures SessionStart latency and recovery of pinned requirements.
+
 ## Relations between artifacts
 
 Every gate above measures one artifact. The defects that cost the most are

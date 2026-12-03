@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "fixture": "fixture",
+  "argv": [
+    "{python}",
+    "{fixture}/measure.py",
+    "{source}",
+    "legacy"
+  ],
+  "pairs": 12,
+  "warmupPairs": 1,
+  "seed": 42,
+  "timeoutSeconds": 30,
+  "expected": {
+    "baseline": {
+      "retainedFocusIds": [],
+      "prefixSha256": null,
+      "visibleDoDRows": 8,
+      "twoMoreRowsElided": true,
+      "prefixBytes": 0,
+      "firstEightRowsExact": true
+    },
+    "candidate": {
+      "retainedFocusIds": [],
+      "prefixSha256": null,
+      "visibleDoDRows": 8,
+      "twoMoreRowsElided": true,
+      "prefixBytes": 0,
+      "firstEightRowsExact": true
+    }
+  },
+  "metrics": {
+    "hookMs": "ms"
+  }
+}

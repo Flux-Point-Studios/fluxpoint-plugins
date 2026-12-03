@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "sha256": "33a1ce5f108bec8575bf449562b8fad85d157e984f3348b0226c3154b5919e8e",
+  "proofBaselineSha256": null,
+  "harness": {
+    "plugins/fluxpoint/bench/session-start/fixture/WORK.md": "8ba8e68edbf89dc768cc1ed43e9f4f7cc715349e5d9c4b14a7393ed52d997d6b",
+    "plugins/fluxpoint/bench/session-start/fixture/legacy-lock.json": "891dbf4320e539cdb701e1da27b8ea0681456f21fc14b88fbbaa7d2d969fcf78",
+    "plugins/fluxpoint/bench/session-start/fixture/measure.py": "01e8461cbb056977b18ffa34f18194c1c366bd89cf42b163b7f8a0502eb92df2",
+    "plugins/fluxpoint/bench/session-start/fixture/packet.json": "58a7d444f9112a8a6d25732d1545516b70d51688f6955ce496b9788480a196ce",
+    "plugins/fluxpoint/bench/session-start/fixture/pinned-lock.json": "cd556b6b1d6fb04f6d646075e951cb67b3ccfa40e942a82d7273452201a25982",
+    "plugins/fluxpoint/bench/session-start/legacy.json": "b9f90b92fe85bb1b36d101d048b2a5a34c0615a9f651b773d623d95db393eb51",
+    "plugins/fluxpoint/bench/session-start/pinned.json": "7950a76befc7763dc9574ce20a650215a8f56f76a176afaffb25d14e5ef865bb",
+    "plugins/fluxpoint/scripts/paired-benchmark.py": "307ee5752c54094918795b60e14397ef5b8695027dd9bdb23b70bc6d5f5f9bf1",
+    "plugins/fluxpoint/scripts/process_tree.py": "aae47708e2163ff9b638077cd9e85790a23725ff03ee0339596e7c43da33fdc3",
+    "plugins/fluxpoint/tests/paired-benchmark-test.py": "7d37c6a9dad887e084c602ef6e9c32d6a8d8809517fc7588b3daf7a50ea9e87e"
+  },
+  "lockFormat": 2
+}

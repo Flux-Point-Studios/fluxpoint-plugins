@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "goal": "Let a reader check what a paired benchmark actually compared and reproduce its conclusions from the recorded evidence.",
+  "asset": "The repository's benchmark receipts, deterministic metric checks and independent correctness gates.",
+  "scope": [
+    "Running one declared command on two Git revisions against fresh copies of a common fixture",
+    "Replayable performance evidence and explicit correctness outcomes",
+    "Public SessionStart benchmarks for a legacy packet and a packet with two restart pins"
+  ],
+  "outOfScope": [
+    "Changes to the exact integer metric guard",
+    "Proof of functional equivalence or authorization to merge"
+  ],
+  "decisions": [
+    {
+      "id": "paired-comparison",
+      "status": "defaulted",
+      "dependsOn": [],
+      "record": {
+        "question": "How should a campaign compare performance when repeated measurements can vary?",
+        "options": [
+          {
+            "option": "dedicated-receipt",
+            "argued_by": "model",
+            "strongest_objection": "Each benchmark author must describe the workload and supply comparable observations."
+          },
+          {
+            "option": "extend-exact-metrics",
+            "argued_by": "model",
+            "strongest_objection": "Allowing noisy samples would change the meaning of an existing metric ratchet."
+          }
+        ],
+        "chosen": "dedicated-receipt",
+        "rationale": "Paired observations can support a bounded performance claim while the existing deterministic metric checks continue enforcing exact counts.",
+        "overturned_prior": false,
+        "frozen_by": "none",
+        "reversible": true,
+        "evidence": [
+          "docs/deterministic-metrics.md requires all exact-count repetitions to agree.",
+          "plugins/fluxpoint/bench/effort/run.py already uses paired observations for a specific role calibration."
+        ]
+      },
+      "costs": [
+        {
+          "option": "dedicated-receipt",
+          "cost": "Retain the input identity and observations for both sides of a comparison.",
+          "basis": "estimate",
+          "evidence": [
+            "Either side can change independently between runs."
+          ]
+        },
+        {
+          "option": "extend-exact-metrics",
+          "cost": "Review the effects on existing ceilings, floors and automatic tightening.",
+          "basis": "estimate",
+          "evidence": [
+            "docs/deterministic-metrics.md describes all three consumers."
+          ]
+        }
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "comparable-work",
+      "statement": "Capture resolves each revision to its Git commit and tree, records the runtime and executable identity, runs one command with fresh copies of a common fixture and checks the realized workload, declared measures and units. Incompatible or missing inputs cannot yield a successful comparison.",
+      "decisions": [
+        "paired-comparison"
+      ],
+      "checks": [
+        "capture-and-workload"
+      ],
+      "counterexample": "A candidate that omits an expensive case appears faster than the baseline."
+    },
+    {
+      "id": "replayable-outcome",
+      "statement": "Counterbalance the measured execution order and retain raw samples for both arms. Evaluation rechecks the manifest, fixture and Git identities and recomputes outcomes. Missing, invalid and unfavorable results remain visible.",
+      "decisions": [
+        "paired-comparison"
+      ],
+      "checks": [
+        "evaluation"
+      ],
+      "counterexample": "An invalid or unfavorable observation is silently excluded and the remaining samples yield a favorable verdict."
+    },
+    {
+      "id": "independent-correctness",
+      "statement": "The receipt checks each arm against its declared expected observations and reports correctness separately from measured performance. A performance improvement cannot turn a failing correctness check into a successful result.",
+      "decisions": [
+        "paired-comparison"
+      ],
+      "checks": [
+        "correctness"
+      ],
+      "counterexample": "An implementation that returns a wrong answer faster is reported as a successful improvement."
+    },
+    {
+      "id": "session-start-consumer",
+      "statement": "The shipped SessionStart examples exercise the actual hook on the two specified Fluxpoint revisions. The pinned case measures delivery of the two selected statements alongside the usual checklist. The legacy case checks the usual checklist without a pinned prefix.",
+      "decisions": [
+        "paired-comparison"
+      ],
+      "checks": [
+        "session-start-examples"
+      ],
+      "counterexample": "The example reports better restart behavior after timing an artificial hook that prints the expected text."
+    }
+  ],
+  "checks": [
+    {
+      "id": "capture-and-workload",
+      "kind": "test",
+      "argv": [
+        "{python}",
+        "plugins/fluxpoint/tests/paired-benchmark-test.py",
+        "PairedBenchmark.test_matched_runs_pin_provenance_measure_both_arms_and_replay",
+        "PairedBenchmark.test_different_workload_invalidates_even_declared_correctness_and_lower_cost",
+        "PairedBenchmark.test_permission_differences_preserve_the_fixture_when_execution_semantics_match",
+        "PairedBenchmark.test_sandbox_checkout_preserves_dirty_worktree_and_callers_git_index",
+        "PairedBenchmark.test_manifest_which_never_passes_source_to_driver_is_rejected",
+        "PairedBenchmark.test_local_git_replace_refs_cannot_relabel_measured_source"
+      ],
+      "scope": "Capture paired samples through the public command, check both Git identities and reject unequal realized workloads.",
+      "assumptions": [
+        "The benchmark command and repository fixture are trusted local programs."
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "evaluation",
+      "kind": "test",
+      "argv": [
+        "{python}",
+        "plugins/fluxpoint/tests/paired-benchmark-test.py",
+        "PairedBenchmark.test_unfavorable_result_and_zero_denominator_remain_reportable",
+        "PairedBenchmark.test_pairwise_reductions_exclude_warmup_and_require_matching_repetitions",
+        "PairedBenchmark.test_evaluation_refuses_changed_inputs_forged_summary_and_unpaired_samples",
+        "PairedBenchmark.test_preexisting_receipt_and_unresolvable_revision_leave_no_advantage"
+      ],
+      "scope": "Recompute valid comparisons including unfavorable and zero-denominator cases. Reject altered receipts, changed inputs, missing revisions and output collisions.",
+      "assumptions": [
+        "The benchmark command and repository fixture are trusted local programs."
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "correctness",
+      "kind": "test",
+      "argv": [
+        "{python}",
+        "plugins/fluxpoint/tests/paired-benchmark-test.py",
+        "PairedBenchmark.test_incorrect_answer_missing_measurement_or_dead_arm_suppresses_comparison",
+        "PairedBenchmark.test_declared_observation_change_is_checked_with_workload_held_fixed",
+        "PairedBenchmark.test_driver_is_incomplete_while_its_background_child_outlives_the_deadline"
+      ],
+      "scope": "Run the public command with an incorrect program, a missing or non-finite measurement and a failed child.",
+      "assumptions": [
+        "The benchmark command and repository fixture are trusted local programs."
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "session-start-examples",
+      "kind": "runtime",
+      "argv": [
+        "{python}",
+        "plugins/fluxpoint/tests/paired-benchmark-test.py",
+        "PairedBenchmark.test_shipped_session_start_workloads_run_against_recorded_plugin_revisions"
+      ],
+      "scope": "Exercise the committed SessionStart manifests and fixture with both plugin revisions through the public benchmark command.",
+      "assumptions": [
+        "The checkout includes the two historical revisions used by the shipped fixture.",
+        "This case observes the plugin hook output on the local runtime."
+      ],
+      "timeoutSeconds": 180
+    }
+  ],
+  "harnessInputs": [
+    "plugins/fluxpoint/scripts/paired-benchmark.py",
+    "plugins/fluxpoint/scripts/process_tree.py",
+    "plugins/fluxpoint/bench/session-start"
+  ],
+  "challenges": [
+    {
+      "claim": "Two benchmark labels can appear comparable while their workload or correctness differs.",
+      "resolution": "Exercise mismatched and incorrect fixtures through the public command and inspect its reported outcome."
+    }
+  ]
+}

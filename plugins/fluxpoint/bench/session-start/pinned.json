@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "fixture": "fixture",
+  "argv": [
+    "{python}",
+    "{fixture}/measure.py",
+    "{source}",
+    "pinned"
+  ],
+  "pairs": 12,
+  "warmupPairs": 1,
+  "seed": 42,
+  "timeoutSeconds": 30,
+  "expected": {
+    "baseline": {
+      "retainedFocusIds": [],
+      "prefixSha256": null,
+      "visibleDoDRows": 8,
+      "twoMoreRowsElided": true,
+      "prefixBytes": 0,
+      "firstEightRowsExact": true
+    },
+    "candidate": {
+      "retainedFocusIds": [
+        "contract-10",
+        "contract-09"
+      ],
+      "prefixSha256": "ce2b886197880d8351d448883dd2918e64d0f082a386846c8a96565359bab3e0",
+      "visibleDoDRows": 8,
+      "twoMoreRowsElided": true,
+      "prefixBytes": 252,
+      "firstEightRowsExact": true
+    }
+  },
+  "metrics": {
+    "hookMs": "ms"
+  }
+}

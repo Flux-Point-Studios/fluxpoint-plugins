@@ -278,7 +278,7 @@ class WindowsJob:
 
 
 class ProcessTree:
-    def __init__(self, command, cwd, out, platform=None):
+    def __init__(self, command, cwd, out, platform=None, *, env=None, stderr=subprocess.STDOUT):
         self.job = WindowsJob(create=True) if (platform or os.name) == 'nt' else None
         self.proc = None
         self.members = []
@@ -287,7 +287,7 @@ class ProcessTree:
         try:
             options = {'creationflags': 0x200 | 0x4} if self.job else {'start_new_session': True}
             self.proc = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL,
-                                         stdout=out, stderr=subprocess.STDOUT, **options)
+                                         stdout=out, stderr=stderr, env=env, **options)
             if self.job:
                 self.job.assign(self.proc)
             else:
