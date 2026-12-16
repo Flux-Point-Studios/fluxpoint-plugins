@@ -285,8 +285,8 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(art['redTeam'], 'BLOCK')
 
 
-class CompilerReviewTests(unittest.TestCase):
-    """Exercise the actual shipped feature red-team shape, with real emitted panels."""
+class CompiledReview(unittest.TestCase):
+    """The shipped feature red-team shape, compiled by the real compiler."""
     @classmethod
     def setUpClass(cls):
         sys.path.insert(0, str(PLUGIN / 'scripts'))
@@ -308,6 +308,9 @@ class CompilerReviewTests(unittest.TestCase):
         ir['requiredArgs'] = []
         return ir
 
+
+class CompilerReviewTests(CompiledReview):
+    """Exercise the actual shipped feature red-team shape, with real emitted panels."""
     def compiled(self, mode='refuted', shape=None, contracts=None):
         ir = self.shipped(mode)
         if shape:
@@ -635,6 +638,286 @@ const agent=async(p,o)=>{const label=String(o.label);calls.push(label);prompts.p
             result['coverage']['subject'][0][field] = 'HEAD'
             art, _, _ = record({'rt': result})
             self.assertEqual(art['outcome'], 'BLOCKED-REDTEAM')
+
+
+THRESHOLD_MOCK = r"""
+import {writeFileSync} from 'node:fs';
+const S=SCENARIO,scope=SCOPE,lenses=LENSES,calls=[],prompts=[],logs=[];
+const args={},log=s=>logs.push(String(s)),phase=()=>{},budget={total:null,remaining:()=>1e9,spent:()=>0};
+const parallel=async(xs)=>Promise.all(xs.map(f=>f()));
+const RANK={NONE:0,LOW:1,MEDIUM:2,HIGH:3,CRITICAL:4};
+const worst=fs=>Object.keys(RANK).find(k=>RANK[k]===fs.reduce((w,f)=>Math.max(w,RANK[f.severity]),0));
+const review=(verdict,findings,extra)=>({verdict,findings,worstSeverity:worst(findings),worstSeverityRank:RANK[worst(findings)],...extra});
+const agent=async(p,o)=>{const label=String(o.label);calls.push(label);prompts.push({label,p});
+ const [node,item]=label.split(':');
+ if(node==='red-team-lenses'||node==='red-team-sample'){
+  if((S.dead[node]||[]).includes(item))return null;
+  const mine=(S.claims[node]||{})[item]||[];
+  const blockers=(S.blockers[node]||{})[item];
+  return review(mine.length||blockers?'BLOCK':'SHIP',mine,{coverage:{subject:structuredClone(scope),attackers:1,lenses:[item],sampled:node==='red-team-sample'},
+   ...(blockers?{review:{blockers}}:{})});
+ }
+ if(label==='red-team-refute')return review('BLOCK',[]);
+ if(label.includes(':refute')){
+  const hit=Object.keys(S.votes).find(t=>p.includes(t));
+  const vote=hit===undefined?{refuted:true,reason:'Contradictory executable case and passing valid control'}:S.votes[hit];
+  return Array.isArray(vote)?vote[Number(label.slice(-1))-1]:vote;
+ }
+ return S.final;
+};
+"""
+
+
+def claim(severity, text, target, kind='input-validation'):
+    return {'severity': severity, 'finding': text, 'exploit_path': 'call the parser with the input from ' + target,
+            'minimal_fix': 'reject the input at ' + target, 'target': target, 'class': kind}
+
+
+def stands(severity, *more):
+    """Three refuters who each reproduce the claim and rate it."""
+    ratings = (severity,) + more if more else (severity,) * 3
+    return [{'refuted': False, 'reason': 'Reproduced the attack and its valid control on the pinned head', 'severity': s}
+            for s in ratings]
+
+
+def followup(c, severity=None, **changes):
+    carried = dict(c, severity=severity or c['severity'], reproduction='python repro.py ' + c['target'])
+    carried.update(changes)
+    return carried
+
+
+class SeverityThresholdTests(CompiledReview):
+    """A final red-team gate that ships confirmed claims at or below blockAbove as follow-ups.
+
+    The compiled guard and record-run.py each decide every case; both must agree.
+    """
+    LOW_A = claim('LOW', 'a trailing byte is ignored by the decoder', 'src/codec.py:12')
+    LOW_B = claim('LOW', 'an empty list is accepted where one item is required', 'src/codec.py:30', 'arity')
+    LOW_C = claim('LOW', 'a sparse array decodes its holes as zero', 'src/codec.py:44', 'sparse-input')
+    MEDIUM = claim('MEDIUM', 'a replayed request is accepted inside the window', 'src/session.py:80', 'replay')
+    HIGH = claim('HIGH', 'any caller can take the admin role', 'src/auth.py:9', 'authorization-bypass')
+
+    def scenario(self, lens_claims, votes, followups, *, block_above=None, sampler=False, dead=None,
+                 blockers=None, findings=None, final_review=None, verdict='SHIP'):
+        sources = ['red-team-lenses'] + (['red-team-sample'] if sampler else [])
+        dead = dead or {}
+        attackers = sum(len(LENSES) - len(dead.get(s, [])) for s in sources)
+        listed = [{k: v for k, v in f.items() if k != 'reproduction'} for f in followups]
+        final = {'verdict': verdict, 'findings': listed if findings is None else findings,
+                 'followups': followups,
+                 'coverage': {'subject': copy.deepcopy(SUBJECT), 'attackers': attackers, 'lenses': LENSES, 'sampled': sampler}}
+        rank = {'NONE': 0, 'LOW': 1, 'MEDIUM': 2, 'HIGH': 3, 'CRITICAL': 4}
+        top = max((rank[f['severity']] for f in final['findings']), default=0)
+        final.update(worstSeverity=[k for k, v in rank.items() if v == top][0], worstSeverityRank=top)
+        if final_review is not None:
+            final['review'] = final_review
+        body = {'claims': {'red-team-lenses': {}}, 'votes': {c['finding']: v for c, v in votes},
+                'dead': dead, 'blockers': blockers or {}, 'final': final}
+        for lens, c in lens_claims:
+            body['claims']['red-team-lenses'].setdefault(lens, []).append(c)
+        return body, block_above, sampler
+
+    def threshold_graph(self, block_above, sampler):
+        ir = self.shipped()
+        if block_above is not None:
+            ir['nodes'][3]['blockAbove'] = block_above
+        if sampler:
+            ir['nodes'].insert(1, {'id': 'red-team-sample', 'phase': 'Gate', 'role': 'red-team', 'after': 'red-team-lenses',
+                                   'foreach': 'red-team-lenses', 'contract': 'RedTeamV1', 'verify': 'schema-only',
+                                   'onRed': 'drop+log', 'resume': 'never', 'independent': True, 'verifies': 'red-team-lenses',
+                                   'prompt': 'Sample defended cases of lens {{item.key}} at the pinned subject; lens results: {{prev}}'})
+            ir['nodes'][2]['reduce']['from'] = 'red-team-sample'
+        return ir
+
+    def execute(self, case):
+        body, block_above, sampler = case
+        ir = self.threshold_graph(block_above, sampler)
+        # The fixture keeps the shipped lens node, whose verifies names a node cut from this graph.
+        self.assertEqual([e for e in self.cg.validate(ir, self.contracts) if "'build'" not in e], [])
+        js = self.cg.emit(ir, self.contracts).replace('export const meta', 'const meta')
+        prefix = (THRESHOLD_MOCK.replace('SCENARIO', json.dumps(body)).replace('SCOPE', json.dumps(SUBJECT))
+                  .replace('LENSES', json.dumps(LENSES)))
+        with tempfile.TemporaryDirectory() as tmp:
+            script, out = Path(tmp) / 'run.mjs', Path(tmp) / 'out.json'
+            script.write_text(prefix + '\n(async()=>{\n' + js + '\n})().then(r=>writeFileSync(' + json.dumps(str(out))
+                              + ',JSON.stringify({r,calls,prompts,logs}))).catch(e=>writeFileSync(' + json.dumps(str(out))
+                              + ',JSON.stringify({error:String(e)})));', encoding='utf-8')
+            result = subprocess.run(['node', str(script)], capture_output=True, text=True, timeout=30)
+            self.assertTrue(out.exists(), result.stderr)
+            doc = json.loads(out.read_text(encoding='utf-8'))
+        self.assertNotIn('error', doc, doc)
+        return doc
+
+    def recorded(self, summary):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            graph = root / 'WORK.md'
+            graph.write_text('| When (UTC) | Source | Outcome | Claim | Proof |\n|---|---|---|---|---|\n')
+            p = subprocess.run([sys.executable, str(PLUGIN / 'scripts/record-run.py'), '--run-id', 'review',
+                                '--graph', str(graph), '--root', str(root)],
+                               input=json.dumps(summary), cwd=root, text=True, capture_output=True, timeout=30)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            art = json.loads((root / '.claude/fluxpoint/runs/review.json').read_text(encoding='utf-8'))
+            inbox = root / '.claude/fluxpoint/inbox.jsonl'
+            rows = [json.loads(line) for line in inbox.read_text(encoding='utf-8').splitlines()] if inbox.exists() else []
+            return art, graph.read_text(), p.stderr, rows
+
+    def halted(self, doc):
+        return next((p['detail'] for p in doc['r']['provenance'] if p['node'] == 'red-team' and p['status'] == 'HALTED'), None)
+
+    def assert_blocks(self, case, reason):
+        doc = self.execute(case)
+        self.assertEqual(doc['r']['outcome'], 'HALTED', doc['r']['provenance'])
+        self.assertIn(reason, self.halted(doc) or '')
+        art, _, _, inbox = self.recorded(doc['r'])
+        self.assertEqual((art['outcome'], art['redTeam']), ('HALTED', 'BLOCK'))
+        self.assertEqual(art.get('redTeamFollowups', []), [])
+        self.assertEqual([r for r in inbox if r['kind'] == 'red-team-followup'], [])
+        return doc
+
+    def three_lows(self, **kw):
+        lows = [self.LOW_A, self.LOW_B, self.LOW_C]
+        return self.scenario([('input', c) for c in lows], [(c, stands('LOW')) for c in lows],
+                             [followup(c) for c in lows], **kw)
+
+    def test_confirmed_lows_ship_as_followups_under_the_threshold_and_are_filed(self):
+        doc = self.execute(self.three_lows(block_above='MEDIUM'))
+        self.assertEqual(doc['r']['outcome'], 'COMPLETE', doc['r']['provenance'])
+        self.assertEqual(doc['r']['redTeamReviews']['terminals']['red-team']['blockAbove'], 'MEDIUM')
+        art, row, err, inbox = self.recorded(doc['r'])
+        self.assertEqual((art['outcome'], art['redTeam']), ('COMPLETE', 'SHIP'), err)
+        filed = art['redTeamFollowups']
+        self.assertEqual([(f['node'], f['severity'], f['target']) for f in filed],
+                         [('red-team', 'LOW', c['target']) for c in (self.LOW_A, self.LOW_B, self.LOW_C)])
+        self.assertTrue(all(f['reproduction'].startswith('python repro.py') for f in filed))
+        items = [r for r in inbox if r['kind'] == 'red-team-followup']
+        self.assertEqual(len(items), 3)
+        self.assertTrue(all('test-first' in r['detail'] and 'python repro.py' in r['detail'] for r in items))
+        self.assertIn('3 red-team follow-up(s)', row)
+
+    def test_the_threshold_asks_refuters_to_rate_and_the_gate_to_list_followups(self):
+        threshold = self.execute(self.three_lows(block_above='MEDIUM'))
+        refuter = next(r['p'] for r in threshold['prompts'] if ':refute' in r['label'])
+        final = next(r['p'] for r in threshold['prompts'] if r['label'] == 'red-team')
+        self.assertIn('also return severity', refuter)
+        self.assertIn('blockAbove MEDIUM', final)
+        self.assertIn('followups', final)
+        default = self.execute(self.three_lows())
+        refuter = next(r['p'] for r in default['prompts'] if ':refute' in r['label'])
+        final = next(r['p'] for r in default['prompts'] if r['label'] == 'red-team')
+        self.assertNotIn('also return severity', refuter)
+        self.assertNotIn('blockAbove', final)
+
+    def test_the_default_still_blocks_a_confirmed_low(self):
+        self.assert_blocks(self.three_lows(), 'final verdict drops a surviving or unverified claim')
+
+    def test_a_high_survives_under_the_threshold(self):
+        listed = self.scenario([('authority', self.HIGH)], [(self.HIGH, stands('HIGH'))], [], block_above='MEDIUM')
+        self.assert_blocks(listed, 'a HIGH claim survives above blockAbove MEDIUM')
+        medium = self.scenario([('state', self.MEDIUM)], [(self.MEDIUM, stands('MEDIUM'))], [followup(self.MEDIUM)],
+                               block_above='LOW')
+        self.assert_blocks(medium, 'a MEDIUM claim survives above blockAbove LOW')
+
+    def test_a_low_rated_higher_by_a_refuter_takes_the_refuters_severity(self):
+        raised = self.scenario([('input', self.LOW_A)], [(self.LOW_A, stands('LOW', 'LOW', 'HIGH'))],
+                               [followup(self.LOW_A)], block_above='MEDIUM')
+        self.assert_blocks(raised, 'a HIGH claim survives above blockAbove MEDIUM')
+        mislabelled = self.scenario([('input', self.LOW_A)], [(self.LOW_A, stands('MEDIUM'))],
+                                    [followup(self.LOW_A)], block_above='MEDIUM')
+        self.assert_blocks(mislabelled, 'follow-up rates a MEDIUM claim LOW')
+
+    def test_the_final_gate_cannot_downgrade_a_lens_severity(self):
+        downgraded = self.scenario([('state', self.MEDIUM)], [(self.MEDIUM, stands('MEDIUM'))],
+                                   [followup(self.MEDIUM, 'LOW')], block_above='MEDIUM')
+        self.assert_blocks(downgraded, 'follow-up rates a MEDIUM claim LOW')
+
+    def test_a_followup_missing_from_the_list_or_the_findings_blocks(self):
+        lows = [self.LOW_A, self.LOW_B]
+        missing = self.scenario([('input', c) for c in lows], [(c, stands('LOW')) for c in lows],
+                                [followup(self.LOW_A)], block_above='MEDIUM')
+        self.assert_blocks(missing, 'a standing LOW claim has no follow-up')
+        unlisted = self.scenario([('input', self.LOW_A)], [(self.LOW_A, stands('LOW'))],
+                                 [followup(self.LOW_A)], block_above='MEDIUM', findings=[])
+        self.assert_blocks(unlisted, 'follow-up is missing from the final findings')
+        # A blank target no longer names the claim the graph keys by target and class.
+        for field, reason in (('reproduction', 'follow-up needs a target and a reproduction'),
+                              ('target', 'a standing LOW claim has no follow-up')):
+            bare = followup(self.LOW_A, **{field: ' '})
+            unrepro = self.scenario([('input', self.LOW_A)], [(self.LOW_A, stands('LOW'))], [bare], block_above='MEDIUM')
+            self.assert_blocks(unrepro, reason)
+
+    def test_a_procedural_blocker_beside_a_low_blocks(self):
+        lens_blocker = self.three_lows(block_above='MEDIUM', blockers={'red-team-lenses': {'input': ['Valid control did not build']}})
+        self.assert_blocks(lens_blocker, 'source lens has unresolved coverage blockers')
+        empty_block = self.three_lows(block_above='MEDIUM', blockers={'red-team-lenses': {'value': ['Valid control did not build']}})
+        self.assert_blocks(empty_block, 'source lens blocked without a refutable claim')
+        gate_blocker = self.three_lows(block_above='MEDIUM', final_review={'blockers': ['Snapshot recheck did not run']})
+        self.assert_blocks(gate_blocker, 'SHIP has unresolved coverage or exploit blockers')
+        unrated = self.scenario([('input', self.LOW_A)],
+                                [(self.LOW_A, [dict(v, severity=None) if i == 2 else v for i, v in enumerate(stands('LOW'))])],
+                                [followup(self.LOW_A)], block_above='MEDIUM')
+        self.assert_blocks(unrated, 'a standing claim lacks a severity from every refuter')
+        divided = self.scenario([('input', self.LOW_A)],
+                                [(self.LOW_A, [dict(v, refuted=(i == 0)) for i, v in enumerate(stands('LOW'))])],
+                                [followup(self.LOW_A)], block_above='MEDIUM')
+        self.assert_blocks(divided, 'divided panel')
+        unverified = self.scenario([('input', self.LOW_A)], [(self.LOW_A, stands('LOW')[:2] + [None])],
+                                   [followup(self.LOW_A)], block_above='MEDIUM')
+        self.assert_blocks(unverified, 'final verdict drops a surviving or unverified claim')
+
+    def test_a_dead_lens_or_sampler_blocks(self):
+        self.assert_blocks(self.three_lows(block_above='MEDIUM', dead={'red-team-lenses': ['value']}),
+                           'final verdict omits a dead or missing source attacker')
+        sampled = self.three_lows(block_above='MEDIUM', sampler=True)
+        self.assertEqual(self.execute(sampled)['r']['outcome'], 'COMPLETE')
+        self.assert_blocks(self.three_lows(block_above='MEDIUM', sampler=True, dead={'red-team-sample': ['state']}),
+                           'final verdict omits a dead or missing source attacker')
+        self.assert_blocks(self.three_lows(block_above='MEDIUM', sampler=True,
+                                           blockers={'red-team-sample': {'state': ['The lock could not be taken']}}),
+                           'source lens blocked without a refutable claim')
+
+    def test_the_record_rechecks_every_followup_receipt(self):
+        valid = self.execute(self.three_lows(block_above='MEDIUM'))['r']
+        rows = lambda s: s['redTeamReviews']['checks']['red-team-refute']['rows']
+        final = lambda s: s['results']['red-team']
+        forgeries = {
+            'missing source attacker': lambda s: s['results']['red-team-lenses'].pop(),
+            'a standing LOW claim has no follow-up': lambda s: final(s)['followups'].pop(),
+            'follow-up rates a MEDIUM claim LOW': lambda s: [v.update(severity='MEDIUM') for v in rows(s)[0]['votes']],
+            'a HIGH claim survives above blockAbove MEDIUM': lambda s: rows(s)[0]['votes'][1].update(severity='HIGH'),
+            'divided panel': lambda s: (rows(s)[0]['votes'][0].update(refuted=True), rows(s)[0].update(kills=1)),
+            'a standing claim lacks a severity from every refuter': lambda s: rows(s)[0]['votes'][2].pop('severity'),
+            'follow-up is missing from the final findings': lambda s: final(s)['findings'].pop(),
+            'follow-up needs a target and a reproduction': lambda s: final(s)['followups'][0].update(reproduction=''),
+            'invalid blockAbove': lambda s: s['redTeamReviews']['terminals']['red-team'].update(blockAbove='HIGH'),
+            'source has unresolved coverage': lambda s: s['results']['red-team-lenses'][3].update(review={'blockers': ['x']}),
+        }
+        for reason, forge in forgeries.items():
+            with self.subTest(reason=reason):
+                data = copy.deepcopy(valid)
+                forge(data)
+                art, _, err, inbox = self.recorded(data)
+                self.assertEqual((art['outcome'], art['redTeam']), ('BLOCKED-REDTEAM', 'BLOCK'))
+                self.assertIn(reason, err)
+                self.assertEqual(art.get('redTeamFollowups', []), [])
+                self.assertEqual([r for r in inbox if r['kind'] == 'red-team-followup'], [])
+        unset = copy.deepcopy(valid)
+        unset['redTeamReviews']['terminals']['red-team'].pop('blockAbove')
+        art, _, err, _ = self.recorded(unset)
+        self.assertEqual((art['outcome'], art['redTeam']), ('BLOCKED-REDTEAM', 'BLOCK'))
+        self.assertIn('missing, divided or unresolved independent refuters', err)
+
+    def test_blockabove_is_validated_where_it_can_act(self):
+        def errors(change):
+            ir = self.shipped()
+            change(ir)
+            return [e for e in self.cg.validate(ir, self.contracts) if 'blockAbove' in e]
+        self.assertEqual(errors(lambda ir: ir['nodes'][3].update(blockAbove='LOW')), [])
+        self.assertEqual(errors(lambda ir: ir['nodes'][3].update(blockAbove='MEDIUM')), [])
+        for bad in ('HIGH', 'CRITICAL', 'NONE', 'medium', 2):
+            self.assertEqual(len(errors(lambda ir: ir['nodes'][3].update(blockAbove=bad))), 1, bad)
+        self.assertEqual(len(errors(lambda ir: ir['nodes'][2].update(blockAbove='LOW'))), 1)
+        self.assertEqual(len(errors(lambda ir: ir['nodes'][3].pop('haltWhen') and ir['nodes'][3].update(blockAbove='LOW'))), 1)
 
 
 if __name__ == '__main__':

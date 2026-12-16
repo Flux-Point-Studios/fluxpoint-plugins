@@ -50,7 +50,7 @@ NODE_FIELDS = {
     "verifyOver", "expectItems", "haltWhen", "haltReason", "onRed", "isolation",
     "repeat", "irreversible", "actor", "release", "wake", "decides", "honors",
     "memory", "reduce", "lane", "pushes", "repository", "branch", "replay", "fresh", "cites", "probe",
-    "sameShaAs", "resume",
+    "sameShaAs", "resume", "blockAbove",
 }
 # The two failure policies. Anything else used to fall back to a default
 # silently — a misspelled 'Halt' weakened the declared policy in the
@@ -1686,6 +1686,13 @@ def validate(ir, contracts, gates=None, agents=None, specification=None, embedde
                         f"{where}: haltWhen tests '{field}', which is not a field of "
                         f"{c} — the condition could never fire"
                     )
+        if "blockAbove" in n:
+            if n["blockAbove"] not in RED_TEAM_FOLLOWUP_SEVERITIES:
+                f.append(f"{where}: blockAbove must be one of {', '.join(RED_TEAM_FOLLOWUP_SEVERITIES)}; "
+                         f"RedTeamV1 refuses a SHIP over HIGH or CRITICAL whatever the setting")
+            elif c != "RedTeamV1" or not n.get("haltWhen") or not red_team_sources(n, ir):
+                f.append(f"{where}: blockAbove sets what a final red-team gate may ship as follow-ups; it needs "
+                         f"contract RedTeamV1, a haltWhen and red-team lens sources upstream")
 
         # An agentType that RESOLVES to an agent whose declared contract is not
         # this node's is the expensive shape: the name is real, the agent runs,
@@ -2314,6 +2321,23 @@ def red_team_sources(n, ir):
     return found
 
 
+# What a final red-team gate's blockAbove may name. A claim the refuters confirm at or
+# below it may ship as a follow-up; nothing may ship above MEDIUM.
+RED_TEAM_FOLLOWUP_SEVERITIES = ("LOW", "MEDIUM")
+
+
+def red_team_followup_preamble(block_above):
+    allowed = " or ".join(RED_TEAM_FOLLOWUP_SEVERITIES[:RED_TEAM_FOLLOWUP_SEVERITIES.index(block_above) + 1])
+    return (f"FOLLOW-UP THRESHOLD blockAbove {block_above}. You may return SHIP while claims every refuter confirmed "
+            f"survive, but only claims rated {allowed}, and only when nothing else blocks. A surviving claim's severity is the "
+            "worst of its own, its restatements' and each confirming refuter's rating in the surviving rows; never lower it. "
+            "List each surviving claim in followups with that severity, its target, the finding, exploit_path, minimal_fix and "
+            "class copied from the row so it keys to the same claim, and a reproduction command; keep each in findings at the "
+            f"same severity. A claim above {block_above}, an unverified or divided claim, a dead or missing lens, sampler or "
+            "refuter, a coverage gap or a snapshot mismatch is still BLOCK. The recorder files each follow-up for a later "
+            "run to fix test-first.\n")
+
+
 # The four fields a shipped RedTeamV1 finding always carries. All prose but
 # the severity: two reviewers who see one defect word it twice.
 RED_TEAM_PROSE_KEY = ("severity", "finding", "exploit_path", "minimal_fix")
@@ -2839,14 +2863,21 @@ def project_specification(specification, ir):
                           for kind in ("requirements", "checks", "decisions")}}
 
 
+def plugin_pin_b64(plugin):
+    """The compiled identity as a shell word with no quote or backslash (see plugin_identity.decode)."""
+    import base64
+    return base64.b64encode(json.dumps(plugin, sort_keys=True, separators=(",", ":")).encode("utf-8")).decode("ascii")
+
+
 def reference_context_prefix(projected, plugin=None):
     import hashlib
     import shlex
     plugin = plugin or _sibling("plugin_identity").current()
     digest = hashlib.sha256(json.dumps(projected["identity"], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    command = "bash " + shlex.quote(plugin["root"] + "/scripts/py.sh") + " specification.py --check --root " + shlex.quote(projected.get("projectRoot") or ".") + " --spec " + shlex.quote(projected["path"]) + " --check-identity " + digest + " --plugin-pin " + shlex.quote(json.dumps(plugin, sort_keys=True, separators=(",", ":")))
+    command = "bash " + shlex.quote(plugin["root"] + "/scripts/py.sh") + " specification.py --check --root " + shlex.quote(projected.get("projectRoot") or ".") + " --spec " + shlex.quote(projected["path"]) + " --check-identity " + digest + " --plugin-pin-b64 " + plugin_pin_b64(plugin)
     return ("First command, from your working tree's repository root: " + command + ". "
-            "Stop if it fails. This compares the current packet, proof baseline and referenced archive digests "
+            "Stop if it fails. Run it exactly as written: the plugin pin is base64, so it needs no quoting or escaping on any shell. "
+            "This compares the current packet, proof baseline and referenced archive digests "
             "with this graph's exact compiled identity, even if a changed packet was re-locked. "
             "Then read only the requirement, binding check scopes and rulings needed for your task from the named packet; "
             "resolve path#/pointer fields against the verified archives. Read the full packet when challenging its completeness. "
@@ -3707,7 +3738,7 @@ def emit(ir, contracts, imports_resolved=None, specification=None, graph_file=No
         a("// Injected ahead of each prove: node's prompt. The nonce is what makes")
         a("// the witness's row this run's; a gate run without it is cited as STALE.")
         a('const quoteShell = value => "\'" + String(value).replace(/\'/g, "\'\\\\\'\'") + "\'"')
-        a("const ATTEST = 'bash ' + quoteShell(PLUGIN.root + '/scripts/py.sh') + ' attest.py --plugin-pin ' + quoteShell(JSON.stringify(PLUGIN))")
+        a("const ATTEST = 'bash ' + quoteShell(PLUGIN.root + '/scripts/py.sh') + ' attest.py --plugin-pin-b64 " + plugin_pin_b64(plugin) + "'")
         a("function provePreamble(gate) {")
         a("  return longPreamble() + (gate === 'ci'")
         a("    ? `PROVE GATE ci — ask the forge, never choose the commit yourself: run ${ATTEST} --ci${ROOT_ARG} --pr <the pull request> --wait --nonce ${LAUNCH.nonce} (or --ref <branch>), and return gate 'ci', the exit and attestId it prints, and the sha it names. Whatever merges after this gate must pin that sha (gh pr merge --match-head-commit <sha>).\\n\\n`")
@@ -3793,7 +3824,8 @@ def emit(ir, contracts, imports_resolved=None, specification=None, graph_file=No
                         if producer.get("contract") == "RedTeamV1" or is_reduce(producer):
                             stages.append(dep)
                         pending.append(producer)
-            terminals[gate["id"]] = {"sources": sources, "stages": stages}
+            terminals[gate["id"]] = {"sources": sources, "stages": stages,
+                                     **({"blockAbove": gate["blockAbove"]} if gate.get("blockAbove") else {})}
         a("const RED_TEAM_TERMINALS = " + json.dumps(terminals))
 
         a("// A claim's identity for the panel. `by` is the dedupeBy of a reduce the graph put between the")
@@ -3807,14 +3839,38 @@ def emit(ir, contracts, imports_resolved=None, specification=None, graph_file=No
         a("function redTeamClaims(ids) { return ids.flatMap(id => (Array.isArray(RESULTS[id]) ? RESULTS[id] : []).flatMap(r => Array.isArray(r && r.findings) ? r.findings : [])) }")
 
         a("function redTeamPreamble(ids) { return 'RAW LENS COVERAGE — bind the final verdict to these completed source reviews. Missing coverage, blockers, mismatched snapshots or incomplete sampling must be stated and cannot silently become full coverage.\\n' + JSON.stringify(ids.map(id => ({ node: id, reviews: (Array.isArray(RESULTS[id]) ? RESULTS[id] : [RESULTS[id]]).filter(Boolean).map(r => ({ verdict: r.verdict, findingCount: (r.findings || []).length, coverage: r.coverage || null, blockers: (r.review || {}).blockers || [] })) }))) + '\\n'; }")
-        a("function redTeamSourceProblem(ids, result, judged) {")
+        a("// A claim every refuter confirmed may ship beside a SHIP only under the gate's blockAbove, at the")
+        a("// worst severity its wordings and its refuters gave it, carried in followups and in findings.")
+        a("function redTeamFollowupProblem(row, by, result, limit, blockAbove) {")
+        a("  if (row.kills > 0) return 'a divided panel leaves a claim unresolved'")
+        a("  const votes = Array.isArray(row.votes) ? row.votes : []")
+        a("  if (votes.length !== row.cast || votes.some(v => !v || !['LOW','MEDIUM','HIGH','CRITICAL'].includes(v.severity))) return 'a standing claim lacks a severity from every refuter'")
+        a("  const agreed = [row, ...(Array.isArray(row.restatements) ? row.restatements : []), ...votes].reduce((w, x) => Math.max(w, SEVERITY_RANK[x && x.severity] || 0), 0)")
+        a("  const name = Object.keys(SEVERITY_RANK).find(k => SEVERITY_RANK[k] === agreed)")
+        a("  if (agreed > limit) return `a ${name} claim survives above blockAbove ${blockAbove}`")
+        a("  const same = f => !!f && typeof f === 'object' && redTeamClaimKey({ ...f, severity: row.severity }, by) === redTeamClaimKey(row, by)")
+        a("  const carried = (Array.isArray(result.followups) ? result.followups : []).filter(same)")
+        a("  if (!carried.length) return `a standing ${name} claim has no follow-up`")
+        a("  const understated = carried.find(f => f.severity !== name)")
+        a("  if (understated) return `follow-up rates a ${name} claim ${understated.severity}`")
+        a("  if (carried.some(f => ['target','reproduction'].some(k => typeof f[k] !== 'string' || !f[k].trim()))) return 'follow-up needs a target and a reproduction'")
+        a("  if (!(Array.isArray(result.findings) ? result.findings : []).some(f => same(f) && f.severity === name)) return 'follow-up is missing from the final findings'")
+        a("  return null")
+        a("}")
+        a("function redTeamSourceProblem(ids, result, judged, blockAbove) {")
         a("  if (!result || result.verdict !== 'SHIP') return null")
         a("  const checks = Object.values(RED_TEAM_CHECKS).filter(c => ids.some(id => c.ids.includes(id)))")
-        a("  if (checks.some(c => c.unresolved || c.rows.some(v => v.unverified || v.cast !== c.requested || v.kills !== c.requested))) return 'final verdict drops a surviving or unverified claim'")
+        a("  const limit = SEVERITY_RANK[blockAbove] || 0, followed = new Set()")
+        a("  if (checks.some(c => c.unresolved || c.rows.some(v => v.unverified || v.cast !== c.requested || (!limit && v.kills !== c.requested)))) return 'final verdict drops a surviving or unverified claim'")
+        a("  for (const c of checks) for (const row of c.rows.filter(v => v.kills !== c.requested)) {")
+        a("    const problem = redTeamFollowupProblem(row, c.keyBy, result, limit, blockAbove)")
+        a("    if (problem) return problem")
+        a("    followed.add(row)")
+        a("  }")
         a("  if (checks.some(c => c.rows.some(v => ['MEDIUM','HIGH','CRITICAL'].includes(v.severity) && c.requested < 3))) return 'MEDIUM+ claim requires three independent refuters'")
         a("  for (const claim of redTeamClaims(ids)) {")
         a("    const votes = checks.flatMap(c => c.rows.filter(v => redTeamClaimKey(v, c.keyBy) === redTeamClaimKey(claim, c.keyBy)))")
-        a("    if (!votes.length || votes.some(v => v.unverified || v.kills < v.cast)) return 'final verdict drops an unchecked, surviving or unverified claim'")
+        a("    if (!votes.length || votes.some(v => v.unverified || (v.kills < v.cast && !followed.has(v)))) return 'final verdict drops an unchecked, surviving or unverified claim'")
         a("  }")
         a("  for (const id of ids) {")
         a("    const expected = RED_TEAM_EXPECTED[id] || []")
@@ -4270,7 +4326,10 @@ def emit(ir, contracts, imports_resolved=None, specification=None, graph_file=No
         a("      `Attempt to REFUTE this claim. ${claimText}\\n\\n` + (priors || '') +")
         a("        `Re-read the underlying code or evidence YOURSELF; do not trust the claim's own summary. ` +")
         a("        `Hunt for the reason it is wrong: a guard upstream, a type that forbids the state, a test that pins it. ` +")
-        a("        (codeReview ? `Your independent lens is ${['reproduce the minimal case and valid control', 'establish attacker reachability and impact', 'check scope and severity'][i % 3]}. Return refuted=true only with contradictory executable evidence; default refuted=false when uncertain, the fixture breaks or tools are missing.` + (restated ? ` This claim carries ${restated} restatement(s): other reviewers' wordings that the graph keys as the same defect. Return refuted=true only when your evidence contradicts every one of them; if any wording describes a defect that stands, the claim stands.` : '') : `Default to refuted=true when uncertain.`),")
+        rated = (" + ` If the claim stands, also return severity: your own rating of it, LOW, MEDIUM, HIGH or CRITICAL. "
+                 "A final gate may ship a confirmed claim as a follow-up only at the worst rating any wording or refuter gave it.`"
+                 if any(node.get("blockAbove") for node in nodes) else "")
+        a("        (codeReview ? `Your independent lens is ${['reproduce the minimal case and valid control', 'establish attacker reachability and impact', 'check scope and severity'][i % 3]}. Return refuted=true only with contradictory executable evidence; default refuted=false when uncertain, the fixture breaks or tools are missing.` + (restated ? ` This claim carries ${restated} restatement(s): other reviewers' wordings that the graph keys as the same defect. Return refuted=true only when your evidence contradicts every one of them; if any wording describes a defect that stands, the claim stands.` : '')" + rated + " : `Default to refuted=true when uncertain.`),")
         a("      { label: `${label}:refute${i + 1}`, phase, schema: C.VerdictV1, effort: 'low' }")
         a("    )")
         a("  ))")
@@ -4287,7 +4346,7 @@ def emit(ir, contracts, imports_resolved=None, specification=None, graph_file=No
         a("    // makes: a survivor with its strongest objection recorded is")
         a("    // worth more later than a survivor with a vote count.")
         a("    objections: cast.map(v => v.reason).filter(Boolean).slice(0, 5),")
-        a("    ...(codeReview ? { votes: cast.map(v => ({ refuted: v.refuted, reason: v.reason })) } : {}),")
+        a("    ...(codeReview ? { votes: cast.map(v => ({ refuted: v.refuted, reason: v.reason, ...(typeof v.severity === 'string' ? { severity: v.severity } : {}) })) } : {}),")
         a("  }")
         a("}")
         a("")
@@ -4782,6 +4841,8 @@ def emit_node(n, ir, specification=False, replay_runtime=False):
         pre += f"gateEvidencePreamble({js_str(nid)}) + "
     if n.get("contract") == "RedTeamV1" and n.get("haltWhen") and red_team_sources(n, ir):
         pre += f"redTeamPreamble({json.dumps(red_team_sources(n, ir))}) + "
+        if n.get("blockAbove"):
+            pre += js_str(red_team_followup_preamble(n["blockAbove"])) + " + "
     if n.get('contract') == 'NativeReadingsV1':
         pre = js_str('Fluxpoint-Native-Seat: ' + nid + '\n') + ' + ' + pre
         pre += js_str('FIXED NATIVE READINGS. Use only Bash for the exact prescribed commands, including compiler base checks, once each in chronological order, then one StructuredOutput. No Read, other tools, background calls or extra inspection commands. Run from this isolated worktree. Return commands and one reading {exit,output} per command with complete literal runtime output; never condense it. A hook refusal with no readable exit uses null. For long output use an artifact {path,sha256} relative to this worktree, and have that exact command print only the sha256sum-style marker SHA256 followed by two spaces, path, and newline. The recorder independently reads the runtime journal, tool ids, cwd, output and artifact bytes; returned text is unbound until then.\n\n') + ' + '
@@ -5034,7 +5095,8 @@ def emit_node(n, ir, specification=False, replay_runtime=False):
             a(emit_red_team_check(n, raw))
         source_ids = red_team_sources(n, ir) if n.get("contract") == "RedTeamV1" and n.get("haltWhen") else []
         if source_ids:
-            a(f"const sourceProblem_{var} = redTeamSourceProblem({json.dumps(source_ids)}, {raw}, RESULTS[{js_str(n.get('after'))}])")
+            threshold = f", {js_str(n['blockAbove'])}" if n.get("blockAbove") else ""
+            a(f"const sourceProblem_{var} = redTeamSourceProblem({json.dumps(source_ids)}, {raw}, RESULTS[{js_str(n.get('after'))}]{threshold})")
             a(f"if (sourceProblem_{var}) {{ RESULTS[{js_str(nid)}] = {raw}; note({js_str(nid)}, 'HALTED', sourceProblem_{var}); return summary('HALTED') }}")
         if n.get("haltWhen"):
             # Halt on the raw contract: the gate reads the node's own fields.

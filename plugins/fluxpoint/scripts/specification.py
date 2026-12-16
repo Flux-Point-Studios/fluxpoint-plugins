@@ -948,7 +948,9 @@ def main():
     parser.add_argument('--graph', help="a graph file whose SPEC: header names the packet")
     parser.add_argument('--gate', help='declared gate whose attested pass permits --lock-harness')
     parser.add_argument('--check-identity', help='expected SHA-256 of the canonical compiled identity (with --check)')
-    parser.add_argument('--plugin-pin', help='expected compiler installation identity as JSON')
+    pins = parser.add_mutually_exclusive_group()
+    pins.add_argument('--plugin-pin', help='expected compiler installation identity as JSON')
+    pins.add_argument('--plugin-pin-b64', help='the same identity as base64 of its JSON')
     parser.add_argument('--closure', action='store_true', help='include computed test-support closure in --inputs')
     parser.add_argument('--strict-harness', action='store_true', help='refuse locked harness drift at this root before and after checks')
     parser.add_argument('--retire', action='append', default=[], metavar='PATH',
@@ -966,9 +968,10 @@ def main():
     args = parser.parse_args()
     root = Path(args.root).resolve()
     try:
-        if args.plugin_pin:
+        if args.plugin_pin or args.plugin_pin_b64:
             import plugin_identity
-            expected_plugin = json.loads(args.plugin_pin)
+            expected_plugin = (plugin_identity.decode(args.plugin_pin_b64) if args.plugin_pin_b64
+                               else json.loads(args.plugin_pin))
             plugin_identity.verify(expected_plugin)
             if expected_plugin != plugin_identity.current():
                 raise ValueError('PLUGIN-PIN: specification helper differs from the compiled installation')

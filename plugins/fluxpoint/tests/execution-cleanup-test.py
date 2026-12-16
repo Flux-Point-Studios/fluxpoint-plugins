@@ -99,7 +99,7 @@ class Cleanup(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             parsed = json.loads(run.stdout)
             self.assertEqual(parsed['await_'], 'bg_0123')
-            self.assertEqual(json.loads(parsed['plugin_pin'])['root'], str(SCRIPTS.parent))
+            self.assertEqual(attest.plugin_identity.decode(parsed['plugin_pin_b64'])['root'], str(SCRIPTS.parent))
 
     def test_cancel_command_in_emitted_citation_preamble_parses(self):
         ir = {'version': 1, 'name': 'gate', 'campaign': 'gate', 'treeGuard': False,
