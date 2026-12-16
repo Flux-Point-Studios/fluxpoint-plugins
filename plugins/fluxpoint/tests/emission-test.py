@@ -182,6 +182,20 @@ probe("node", "probe", NODE_BASE, setnode(probe={"commands": []}))
 probe("node", "repeat", NODE_BASE,
       setnode(verify="skeptic:1", verifyOver="findings",
               repeat={"untilDryRounds": 2, "maxRounds": 6, "dedupeBy": ["file"]}))
+# Probed on a lens, panel and final-gate graph that stays VALID, so the change
+# measured is the emitted follow-up guard, not a rejection.
+RED_TEAM_BASE = {
+    "version": 1, "name": "review", "campaign": "a lens, panel and final gate review",
+    "budget": {"maxNodes": 60}, "lists": {"lens": [{"key": "authority"}, {"key": "composition"}]},
+    "nodes": [
+        {"id": "lenses", "foreach": "lens", "prompt": "attack {{item.key}}", "contract": "RedTeamV1", "resume": "never"},
+        {"id": "refute", "after": "lenses", "prompt": "start the panel", "contract": "RedTeamV1",
+         "verify": "panel:3", "verifyOver": "findings"},
+        {"id": "gate", "after": "refute", "prompt": "bind {{prev}}", "contract": "RedTeamV1",
+         "haltWhen": "verdict == 'BLOCK'", "independent": True, "verifies": "lenses"},
+    ],
+}
+probe("node", "blockAbove", RED_TEAM_BASE, lambda ir: ir["nodes"][2].update(blockAbove="MEDIUM"))
 
 
 def _irreversible(ir):
@@ -420,7 +434,7 @@ probed = {
         "verifyOver", "expectItems", "haltWhen", "haltReason", "onRed",
         "isolation", "repeat", "irreversible", "actor", "release", "wake",
         "decides", "honors", "memory", "reduce", "cites", "lane", "fresh", "repository", "branch", "pushes", "replay",
-        "probe", "sameShaAs", "resume",
+        "probe", "sameShaAs", "resume", "blockAbove",
     },
     "repeat": {"untilDryRounds", "maxRounds", "dedupeBy", "until", "integrate", "classBy", "reframeAfter", "severityFloor", "subsetAttempts"},
     "reduce": {"from", "over", "dedupeBy", "sortBy", "order", "topK"},

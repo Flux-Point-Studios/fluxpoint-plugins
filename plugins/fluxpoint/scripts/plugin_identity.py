@@ -1,4 +1,5 @@
 """Content identity for a compiled graph's local execution witness."""
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -23,6 +24,15 @@ def current(root=None):
             digest.update(path.name.encode('utf-8') + b'\0' + path.read_bytes() + b'\0')
     return {'root': str(root), 'version': version, 'attestSha256': _hash(scripts / 'attest.py'),
             'launcherSha256': _hash(scripts / 'py.sh'), 'scriptsSha256': digest.hexdigest()}
+
+
+def decode(text):
+    """A pin passed as base64 of its JSON. The Bash tool on Windows collapses the doubled
+    backslashes of a JSON-escaped root before bash runs, so the compiled commands carry no backslash."""
+    try:
+        return json.loads(base64.b64decode(text, validate=True).decode('utf-8'))
+    except ValueError as exc:
+        raise ValueError('PLUGIN-PIN: --plugin-pin-b64 is not base64 of a JSON identity') from exc
 
 
 def check_shape(pin):

@@ -1,0 +1,253 @@
+{
+  "version": 1,
+  "goal": "Let a final red-team gate ship over refuter-confirmed LOW or MEDIUM claims only as durable follow-ups at the refuters' severity, and let every node on Windows run its plugin-pin check as written.",
+  "asset": "The compiled red-team guard, record-run.py's refutation receipts, the inbox, and the plugin pin that binds each node to the compiled installation.",
+  "scope": [
+    "An IR setting on a final RedTeamV1 gate naming the highest severity it may ship as a follow-up",
+    "The compiled guard and record-run.py agreeing on every follow-up decision from the panel's receipts",
+    "Filing each shipped follow-up in the run artifact and the inbox",
+    "A plugin pin argument that crosses the Windows Bash tool unchanged"
+  ],
+  "outOfScope": [
+    "Shipping over a HIGH or CRITICAL claim",
+    "Coordinator-fallback semantics for lenses that cannot spawn a skeptic",
+    "The shipped red-team.js workflow, which has no IR"
+  ],
+  "decisions": [
+    {
+      "id": "threshold-placement",
+      "status": "defaulted",
+      "dependsOn": [],
+      "record": {
+        "question": "Where does the follow-up threshold live and what does it accept?",
+        "options": [
+          {
+            "option": "terminal-blockAbove",
+            "argued_by": "model",
+            "strongest_objection": "A graph with two final gates must set it on each."
+          },
+          {
+            "option": "graph-level-setting",
+            "argued_by": "model",
+            "strongest_objection": "One value would apply to every gate, including ones that guard irreversible effects."
+          }
+        ],
+        "chosen": "terminal-blockAbove",
+        "rationale": "The gate already owns haltWhen and the source bindings the guard reads, and the compiler validates per-node fields against its registry. LOW and MEDIUM are the only values because RedTeamV1 refuses a SHIP over HIGH.",
+        "overturned_prior": false,
+        "frozen_by": "none",
+        "reversible": true,
+        "evidence": [
+          "plugins/fluxpoint/scripts/compile-graph.py red_team_sources and RED_TEAM_TERMINALS",
+          "plugins/fluxpoint/contracts/RedTeamV1.schema.json limits a SHIP to worstSeverityRank 2"
+        ]
+      },
+      "costs": [
+        {
+          "option": "terminal-blockAbove",
+          "cost": "One registry field, one validation rule and one emitted argument.",
+          "basis": "estimate",
+          "evidence": ["NODE_FIELDS and emission-test.py's registry probe"]
+        },
+        {
+          "option": "graph-level-setting",
+          "cost": "A new IR field plus a rule for which gates it reaches.",
+          "basis": "estimate",
+          "evidence": ["IR_FIELDS and emission-test.py's registry probe"]
+        }
+      ]
+    },
+    {
+      "id": "agreed-severity",
+      "status": "defaulted",
+      "dependsOn": ["threshold-placement"],
+      "record": {
+        "question": "Whose severity binds a follow-up?",
+        "options": [
+          {
+            "option": "worst-of-claim-and-refuters",
+            "argued_by": "model",
+            "strongest_objection": "A refuter that omits its rating blocks the SHIP."
+          },
+          {
+            "option": "final-gate-rating",
+            "argued_by": "model",
+            "strongest_objection": "The gate could lower a claim to pass it."
+          }
+        ],
+        "chosen": "worst-of-claim-and-refuters",
+        "rationale": "The panel row already carries the worst severity any wording gave the class, computed in code. Refuters asked for their own rating can raise it but nobody can lower it, and a missing rating fails closed.",
+        "overturned_prior": false,
+        "frozen_by": "none",
+        "reversible": true,
+        "evidence": ["verifyItems merges a class at its worst severity before refutation"]
+      },
+      "costs": [
+        {
+          "option": "worst-of-claim-and-refuters",
+          "cost": "An optional severity on VerdictV1 and one prompt sentence for graphs that set blockAbove.",
+          "basis": "estimate",
+          "evidence": ["VerdictV1 is the refuter contract"]
+        },
+        {
+          "option": "final-gate-rating",
+          "cost": "No new field, and no defence against a downgrade.",
+          "basis": "estimate",
+          "evidence": ["The final gate writes its own findings"]
+        }
+      ]
+    },
+    {
+      "id": "followup-store",
+      "status": "defaulted",
+      "dependsOn": ["threshold-placement"],
+      "record": {
+        "question": "Where are shipped follow-ups kept?",
+        "options": [
+          {
+            "option": "artifact-and-inbox",
+            "argued_by": "model",
+            "strongest_objection": "An inbox item is resolved by hand, not by a later run."
+          },
+          {
+            "option": "new-store",
+            "argued_by": "model",
+            "strongest_objection": "A new file needs readers before anyone sees it."
+          }
+        ],
+        "chosen": "artifact-and-inbox",
+        "rationale": "The run artifact is immutable evidence, and the inbox is already shown at SessionStart and by status until resolved.",
+        "overturned_prior": false,
+        "frozen_by": "none",
+        "reversible": true,
+        "evidence": ["plugins/fluxpoint/scripts/inbox.py", "record-run.py writes repairFollowups to the artifact"]
+      },
+      "costs": [
+        {
+          "option": "artifact-and-inbox",
+          "cost": "One inbox kind and one artifact field.",
+          "basis": "estimate",
+          "evidence": ["inbox.py KINDS"]
+        },
+        {
+          "option": "new-store",
+          "cost": "A new path, reader and status surface.",
+          "basis": "estimate",
+          "evidence": ["No existing reader"]
+        }
+      ]
+    },
+    {
+      "id": "pin-encoding",
+      "status": "defaulted",
+      "dependsOn": [],
+      "record": {
+        "question": "How does the plugin pin reach Python unchanged through the Windows Bash tool?",
+        "options": [
+          {
+            "option": "base64-argument",
+            "argued_by": "model",
+            "strongest_objection": "A reader cannot see the root in the command."
+          },
+          {
+            "option": "forward-slash-root",
+            "argued_by": "model",
+            "strongest_objection": "The pin and current() would both need the same normalisation or every Windows node is refused."
+          }
+        ],
+        "chosen": "base64-argument",
+        "rationale": "Base64 has no backslash or quote, and the decoded identity meets the unchanged exact-equality check.",
+        "overturned_prior": false,
+        "frozen_by": "none",
+        "reversible": true,
+        "evidence": ["specification.py and attest.py compare the pin with plugin_identity.current() by equality"]
+      },
+      "costs": [
+        {
+          "option": "base64-argument",
+          "cost": "One decoder shared by two command-line entry points.",
+          "basis": "estimate",
+          "evidence": ["plugin_identity.py"]
+        },
+        {
+          "option": "forward-slash-root",
+          "cost": "A normalisation applied on both sides of every pin comparison.",
+          "basis": "estimate",
+          "evidence": ["plugin_identity.verify"]
+        }
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "threshold-ships-followups",
+      "statement": "With blockAbove set, a final gate returns SHIP over refuter-confirmed claims at or below it only when each appears in followups and findings at the worst severity its wordings and refuters gave it, with a target and reproduction. record-run.py accepts the same run and files each follow-up in the artifact and the inbox.",
+      "decisions": ["threshold-placement", "agreed-severity", "followup-store"],
+      "checks": ["threshold-guard"],
+      "counterexample": "A gate ships over three confirmed LOW claims and nothing records them for a later fix."
+    },
+    {
+      "id": "threshold-refuses",
+      "statement": "A claim above blockAbove, a follow-up rated below the agreed severity, a missing follow-up, a divided, unrated or unverified claim, a procedural blocker, a dead lens or sampler, and the default setting with any confirmed claim all block in both the compiled guard and record-run.py.",
+      "decisions": ["threshold-placement", "agreed-severity"],
+      "checks": ["threshold-guard", "registry"],
+      "counterexample": "The final gate lowers a MEDIUM to LOW under blockAbove LOW and the run ships."
+    },
+    {
+      "id": "windows-pin",
+      "statement": "The compiled specification check and witness command carry the plugin pin as base64 with no backslash, and both entry points hold the decoded pin to the same exact identity.",
+      "decisions": ["pin-encoding"],
+      "checks": ["plugin-pin"],
+      "counterexample": "A Windows root's doubled backslashes collapse to one and the node's first check fails with an invalid escape."
+    }
+  ],
+  "checks": [
+    {
+      "id": "threshold-guard",
+      "kind": "test",
+      "argv": ["{python}", "plugins/fluxpoint/tests/redteam-workflow-test.py", "SeverityThresholdTests"],
+      "scope": "The compiled shipped review shape under stubs, then record-run.py on its summary and on forged copies.",
+      "assumptions": ["Node.js runs the emitted script with stubbed agents."],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "registry",
+      "kind": "test",
+      "argv": ["{python}", "plugins/fluxpoint/tests/emission-test.py"],
+      "scope": "blockAbove changes the emitted script and every registered field is probed.",
+      "assumptions": ["The registry is the compiler's own NODE_FIELDS."],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "plugin-pin",
+      "kind": "test",
+      "argv": ["{python}", "plugins/fluxpoint/tests/plugin-identity-test.py",
+               "Identity.test_a_windows_plugin_root_reaches_both_pin_checks_without_a_backslash",
+               "Identity.test_base64_pin_is_held_to_the_same_exact_identity"],
+      "scope": "The emitted pin arguments for a Windows root and both command-line decoders.",
+      "assumptions": ["The Windows Bash tool's collapse is modelled by asserting no backslash reaches the shell."],
+      "timeoutSeconds": 120
+    }
+  ],
+  "harnessInputs": [
+    "plugins/fluxpoint/scripts/compile-graph.py",
+    "plugins/fluxpoint/scripts/record-run.py",
+    "plugins/fluxpoint/scripts/inbox.py",
+    "plugins/fluxpoint/scripts/plugin_identity.py",
+    "plugins/fluxpoint/scripts/specification.py",
+    "plugins/fluxpoint/scripts/attest.py",
+    "plugins/fluxpoint/contracts/RedTeamV1.schema.json",
+    "plugins/fluxpoint/contracts/VerdictV1.schema.json",
+    "plugins/fluxpoint/templates/WORK.feature.md"
+  ],
+  "challenges": [
+    {
+      "claim": "The final gate could hide a surviving claim by leaving it out of followups.",
+      "resolution": "Both checks walk the panel's surviving rows, not the gate's list, and refuse a row with no follow-up."
+    },
+    {
+      "claim": "A forged summary could raise blockAbove past MEDIUM.",
+      "resolution": "record-run.py refuses any blockAbove other than LOW or MEDIUM, and RedTeamV1 refuses a SHIP over HIGH."
+    }
+  ]
+}

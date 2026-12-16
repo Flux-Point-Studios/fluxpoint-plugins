@@ -7,7 +7,12 @@ under `scripts/`. The aggregate detects helper drift that an entry-point hash
 alone would miss. Run summaries retain the same `plugin` and `compilerVersion`.
 
 Prove and independently cited gate prompts use the absolute pinned launcher,
-with `attest.py --plugin-pin '<identity JSON>'`. The wrapper verifies that
+with `attest.py --plugin-pin-b64 <base64 of the identity JSON>`, and the
+reference-mode first command passes the same argument to `specification.py`.
+Base64 carries no backslash or quote: the Claude Code Bash tool on Windows
+collapses the doubled backslashes of a JSON-escaped root before bash runs.
+Both scripts decode the pin and compare it by exact equality, as they do a
+`--plugin-pin '<identity JSON>'` typed by hand. The wrapper verifies that
 installation before running or collecting a gate. The pin is inherited by
 its detached worker, so updating the files between detachment and child startup
 also refuses execution. Do not resolve a newer installation through

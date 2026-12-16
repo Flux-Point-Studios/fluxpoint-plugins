@@ -1965,7 +1965,9 @@ def main():
     ap.add_argument("--ref", help="with --ci: the branch or tag whose tip the forge names")
     ap.add_argument("--nonce", default="",
                     help="with --run or --ci: the run nonce from args._launch")
-    ap.add_argument("--plugin-pin", default=os.environ.get("FPL_PLUGIN_PIN"), help="expected compiled plugin identity as JSON")
+    pins = ap.add_mutually_exclusive_group()
+    pins.add_argument("--plugin-pin", default=os.environ.get("FPL_PLUGIN_PIN"), help="expected compiled plugin identity as JSON")
+    pins.add_argument("--plugin-pin-b64", help="the same identity as base64 of its JSON")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--self-check", action="store_true", help="verify and print this execution witness identity")
     g.add_argument("--record", action="store_true")
@@ -1986,9 +1988,9 @@ def main():
     g.add_argument("--last", metavar="GATE",
                    help="print the newest attested row of GATE (with --nonce: of this run)")
     a = ap.parse_args()
-    if a.plugin_pin:
+    if a.plugin_pin or a.plugin_pin_b64:
         try:
-            expected = json.loads(a.plugin_pin)
+            expected = plugin_identity.decode(a.plugin_pin_b64) if a.plugin_pin_b64 else json.loads(a.plugin_pin)
             plugin_identity.verify(expected)
             if expected != PRODUCER:
                 raise ValueError("PLUGIN-PIN: this witness was loaded from a different installation")

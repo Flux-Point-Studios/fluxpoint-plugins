@@ -30,6 +30,23 @@
         }
       }
     },
+    "followups": {
+      "type": "array",
+      "description": "A final gate whose node sets blockAbove lists here every claim the refuters confirmed that it ships over, each also kept in findings. severity is the worst the claim's wordings and its confirming refuters gave it, never lower. The compiled graph and record-run.py refuse a SHIP that leaves one out, rates one lower, or carries one above blockAbove, and record-run files each in the run artifact and the inbox.",
+      "items": {
+        "type": "object",
+        "required": ["severity", "target", "finding", "exploit_path", "minimal_fix", "reproduction"],
+        "properties": {
+          "severity": { "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"] },
+          "target": { "type": "string", "minLength": 1 },
+          "class": { "type": "string", "minLength": 1 },
+          "finding": { "type": "string" },
+          "exploit_path": { "type": "string" },
+          "minimal_fix": { "type": "string" },
+          "reproduction": { "type": "string", "minLength": 1, "description": "A command or minimal case that reproduces the claim, for the test that fixes it." }
+        }
+      }
+    },
     "worstSeverity": {
       "enum": ["NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"],
       "description": "The highest severity in findings, NONE when there are none. Bound to findings, so it cannot disagree with them. It exists because haltWhen compares one top-level field to a literal and cannot reach into findings[]: with verdict alone, a SHIP could sit above a CRITICAL exploit path."

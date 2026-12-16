@@ -4,6 +4,10 @@
   "required": ["refuted", "reason"],
   "properties": {
     "refuted": { "type": "boolean" },
-    "reason": { "type": "string", "minLength": 10 }
+    "reason": { "type": "string", "minLength": 10 },
+    "severity": {
+      "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"],
+      "description": "A red-team refuter's own rating of a claim it could not refute. Asked for when a final gate sets blockAbove; the claim ships as a follow-up only at the worst rating."
+    }
   }
 }

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "sha256": "618135094bdb856df5d58fc40c6111854ec3b1581d41230432cd1ff17bea869e",
+  "proofBaselineSha256": null,
+  "harness": {
+    "plugins/fluxpoint/contracts/RedTeamV1.schema.json": "a44bff52827327e23b74e637dfefd001d433cb46b9dd3770eb61fea113b1247e",
+    "plugins/fluxpoint/contracts/VerdictV1.schema.json": "aee89ba452ef3e89e2000d2781a71af791d9b06226a14c432b7dd9192c1de2d9",
+    "plugins/fluxpoint/scripts/attest.py": "64d0921b6252e22961c60876d578ab50f0617925283fe7b55d5f824260d95712",
+    "plugins/fluxpoint/scripts/compile-graph.py": "833656ad44ca36da40ebdc7e57ed5d8f709265bcb48c0f94872718a85e6ccaa6",
+    "plugins/fluxpoint/scripts/inbox.py": "983a9323565af227233e35bb91ac55389c9e240fba229e998dd2e22fde7e4e43",
+    "plugins/fluxpoint/scripts/plugin_identity.py": "9118b3a290cb914760a9005ab40258996dd700b05c05fa8485e6154ec721b306",
+    "plugins/fluxpoint/scripts/record-run.py": "4e1f6b95fb3b5569c282a6425213fd02eaca317203cfc284ce0838ac836c3c4f",
+    "plugins/fluxpoint/scripts/specification.py": "3af0c81a07a98b771f62e35fd245f2194571ea116d6e0fd85e26dc95b0f430df",
+    "plugins/fluxpoint/templates/WORK.feature.md": "f0dab143c5238e2218873c43912ad693bac2aa48625c79781f3f22ed437e95d5",
+    "plugins/fluxpoint/tests/emission-test.py": "ccb9f39659545fdfe4f4dfd7898e8ab407767adfcba66b08161629829c18178f",
+    "plugins/fluxpoint/tests/plugin-identity-test.py": "8b08bab83f4750018b42cb78593242da4591226e22e238af0323c063e78ca6d8",
+    "plugins/fluxpoint/tests/redteam-workflow-test.py": "7e123eb288df5b0876cc32f6c226ddeed28d0151e95aff3125fd23c07919a725"
+  },
+  "lockFormat": 2
+}

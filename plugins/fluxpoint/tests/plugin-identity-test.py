@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise compiled witness pins and producer checks against actual files."""
+import base64
 import copy
 import importlib.util
 import json
@@ -104,6 +105,53 @@ class Identity(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), pin)
         self.assertFalse((self.root / 'PWN').exists())
+
+    WINDOWS_PIN = {'root': 'C:\\Users\\Some One\\.claude\\plugins\\cache\\fluxpoint\\fluxpoint\\9.9.9',
+                   'version': '9.9.9', 'attestSha256': 'a' * 64, 'launcherSha256': 'b' * 64, 'scriptsSha256': 'c' * 64}
+
+    def pin_argument(self, command):
+        import shlex
+        words = shlex.split(command)
+        flag = next(w for w in words if w.startswith('--plugin-pin'))
+        value = words[words.index(flag) + 1]
+        # The Bash tool on Windows collapses a doubled backslash before bash parses the command,
+        # so a JSON-escaped Windows root reaches Python as an invalid escape.
+        self.assertNotIn('\\', value)
+        self.assertEqual(flag, '--plugin-pin-b64')
+        return json.loads(base64.b64decode(value, validate=True).decode('utf-8'))
+
+    def test_a_windows_plugin_root_reaches_both_pin_checks_without_a_backslash(self):
+        import re
+        projected = {'identity': {'sha256': '0' * 64}, 'path': '.fluxpoint-spec.json', 'projectRoot': '.'}
+        prefix = cg.reference_context_prefix(projected, self.WINDOWS_PIN)
+        command = re.search(r"repository root: (.+?)\. Stop if it fails", prefix).group(1)
+        self.assertEqual(self.pin_argument(command), self.WINDOWS_PIN)
+        self.assertIn('\\\\', json.dumps(self.WINDOWS_PIN))
+        ir = {'version': 1, 'campaign': 'Windows pin', 'treeGuard': False, 'nodes': [
+            {'id': 'gate', 'contract': 'ExecutionV1', 'verify': 'prove:suite', 'prompt': 'Check.'}]}
+        from unittest.mock import patch
+        fake = type('identity', (), {'current': staticmethod(lambda root=None: dict(self.WINDOWS_PIN))})
+        original = cg._sibling
+        with patch.object(cg, '_sibling', side_effect=lambda name: fake if name == 'plugin_identity' else original(name)):
+            code = cg.emit(ir, CONTRACTS)
+        lines = [line for line in code.splitlines() if line.startswith(('const PLUGIN =', 'const quoteShell =', 'const ATTEST ='))]
+        attest_command = subprocess.run(['node', '-e', '\n'.join(lines) + '\nconsole.log(ATTEST)'],
+                                        capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(self.pin_argument(attest_command), self.WINDOWS_PIN)
+
+    def test_base64_pin_is_held_to_the_same_exact_identity(self):
+        pin = plugin_identity.current()
+        encoded = base64.b64encode(json.dumps(pin).encode('utf-8')).decode('ascii')
+        wrong = base64.b64encode(json.dumps(dict(pin, version='0.0.0')).encode('utf-8')).decode('ascii')
+        spec = [sys.executable, str(SCRIPTS / 'specification.py'), '--root', str(self.root), '--run', '--if-present', '--plugin-pin-b64']
+        witness = [sys.executable, str(SCRIPTS / 'attest.py'), '--self-check', '--plugin-pin-b64']
+        for command in (spec, witness):
+            accepted = subprocess.run(command + [encoded], capture_output=True, text=True)
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+            for bad in (wrong, 'not base64!', base64.b64encode(b'[1]').decode('ascii')):
+                refused = subprocess.run(command + [bad], capture_output=True, text=True)
+                self.assertNotEqual(refused.returncode, 0, bad)
+                self.assertIn('PLUGIN-PIN', refused.stderr)
 
     def test_verify_claims_passes_compiled_pin_to_citation_check(self):
         (self.root / '.fluxpoint-gates.json').write_text(json.dumps({'version': 1, 'gates': {'suite': 'true'}}))

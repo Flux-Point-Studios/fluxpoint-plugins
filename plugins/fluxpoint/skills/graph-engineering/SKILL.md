@@ -549,6 +549,26 @@ on prose merges nothing that two lenses word differently, so one defect
 costs a panel per lens, and `--check` warns with the worst case against
 `budget.maxNodes`.
 
+By default a final red-team gate cannot SHIP while any claim survives its
+refuters, whatever its severity. Set `blockAbove: "LOW"` or
+`blockAbove: "MEDIUM"` on that gate (a `RedTeamV1` node with a `haltWhen`
+and lens sources upstream) to let it SHIP over confirmed claims at or below
+that severity, carried as follow-ups. The refuters are then asked to rate
+any claim they cannot refute. A claim's severity is the worst its wordings
+and its confirming refuters gave it, so the gate cannot lower it to pass.
+The SHIP holds only when each surviving claim appears in the gate's
+`followups` at that severity, with a target and a reproduction, and in
+`findings`. No claim may rank above `blockAbove`; a divided, unrated or
+unverified claim still blocks. Every procedural check stays as it was: a
+dead or missing lens, sampler or refuter, a coverage blocker, a lens that
+blocked with no claim, or a snapshot mismatch. The compiled graph and
+`record-run.py` each decide this from the panel's own receipts.
+`record-run.py` keeps the follow-ups in the run artifact as
+`redTeamFollowups` and opens one `red-team-followup` inbox item for each,
+so the next session sees them until someone fixes the claim test-first and
+resolves the item. `blockAbove` cannot name HIGH: `RedTeamV1` refuses a
+SHIP over HIGH or CRITICAL whatever the setting.
+
 ## Never trust a self-report
 
 A node that writes to the tree may not certify its own work. Mark it

@@ -50,6 +50,8 @@ PROOF_RANK = {"NOT-APPLICABLE": 0, "SOUND": 1, "UNPROVEN": 2, "WEAKENED": 3}
 # from the findings themselves, so a validator that skipped the binding
 # cannot file a SHIP over a CRITICAL as shippable.
 SEVERITY_RANK = {"NONE": 0, "LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+# What a final gate's blockAbove may name; the compiler validates the same set.
+FOLLOWUP_SEVERITIES = ("LOW", "MEDIUM")
 
 
 def wait_filename(campaign, node):
@@ -157,15 +159,16 @@ def red_team_review_receipts(summary):
 
     The compiler writes these receipts from actual panel returns, not from the
     final gate agent. Legacy summaries without receipts retain every BLOCK.
+    Returns (exempt stages, errors, follow-ups a SHIP under blockAbove carries).
     """
     meta = summary.get("redTeamReviews")
     if meta is None:
-        return set(), []
+        return set(), [], []
     if not isinstance(meta, dict) or any(not isinstance(meta.get(k), dict)
                                          for k in ("terminals", "checks", "expected")):
-        return set(), ["invalid red-team stage/refutation receipts"]
+        return set(), ["invalid red-team stage/refutation receipts"], []
     results = summary.get("results") or {}
-    exempt, errors = set(), []
+    exempt, errors, followups = set(), [], []
     prose = ("severity", "finding", "exploit_path", "minimal_fix")
 
     def held(value):
@@ -201,6 +204,36 @@ def red_team_review_receipts(summary):
                     or not all(isinstance(x, str) for x in stages) or not set(sources) <= set(stages)
                     or terminal in stages):
                 raise ValueError("missing source/stage bindings")
+            block_above = info.get("blockAbove")
+            if "blockAbove" in info and block_above not in FOLLOWUP_SEVERITIES:
+                raise ValueError("invalid blockAbove")
+            limit = SEVERITY_RANK[block_above] if block_above else 0
+            if not isinstance(final.get("followups", []), list):
+                raise ValueError("invalid followups")
+            carried = []
+
+            def standing(row, votes, restated, by):
+                """The follow-up that carries a claim every refuter confirmed, or why there is none."""
+                if row["kills"]:
+                    raise ValueError("a divided panel leaves a claim unresolved")
+                if any(v.get("severity") not in ("LOW", "MEDIUM", "HIGH", "CRITICAL") for v in votes):
+                    raise ValueError("a standing claim lacks a severity from every refuter")
+                agreed = max(SEVERITY_RANK.get(x.get("severity"), 0) for x in [row] + restated + votes)
+                name = next(k for k, v in SEVERITY_RANK.items() if v == agreed)
+                if agreed > limit:
+                    raise ValueError(f"a {name} claim survives above blockAbove {block_above}")
+                same = lambda f: isinstance(f, dict) and key(dict(f, severity=row.get("severity")), by) == key(row, by)
+                matched = [f for f in final.get("followups", []) if same(f)]
+                if not matched:
+                    raise ValueError(f"a standing {name} claim has no follow-up")
+                understated = next((f for f in matched if f.get("severity") != name), None)
+                if understated is not None:
+                    raise ValueError(f"follow-up rates a {name} claim {understated.get('severity')}")
+                if any(not isinstance(f.get(k), str) or not f[k].strip() for f in matched for k in ("target", "reproduction")):
+                    raise ValueError("follow-up needs a target and a reproduction")
+                if not any(same(f) and f.get("severity") == name for f in final["findings"]):
+                    raise ValueError("follow-up is missing from the final findings")
+                return dict(matched[0], node=terminal)
             claims, attacker_count = [], 0
             for source in sources:
                 values, expected = results.get(source), meta["expected"].get(source)
@@ -274,13 +307,17 @@ def red_team_review_receipts(summary):
                     if (not isinstance(votes, list) or len(votes) != requested
                             or row.get("unverified") is not False
                             or type(row.get("cast")) is not int or row["cast"] != requested
-                            or type(row.get("kills")) is not int or row["kills"] != requested
-                            or any(not isinstance(v, dict) or v.get("refuted") is not True
-                                   or not isinstance(v.get("reason"), str) or not v["reason"].strip() for v in votes)):
+                            or any(not isinstance(v, dict) or not isinstance(v.get("refuted"), bool)
+                                   or not isinstance(v.get("reason"), str) or not v["reason"].strip() for v in votes)
+                            or type(row.get("kills")) is not int
+                            or row["kills"] != sum(v["refuted"] for v in votes)
+                            or (row["kills"] != requested and not limit)):
                         raise ValueError("missing, divided or unresolved independent refuters")
                     restated = row.get("restatements", [])
                     if not isinstance(restated, list) or not all(isinstance(x, dict) for x in restated):
                         raise ValueError("invalid restatements in refuter receipt")
+                    if row["kills"] != requested:
+                        carried.append(standing(row, votes, restated, by))
                     # A merged class is as severe as its worst wording.
                     if any(x.get("severity") in ("MEDIUM", "HIGH", "CRITICAL")
                            for x in [row] + restated) and requested < 3:
@@ -295,9 +332,10 @@ def red_team_review_receipts(summary):
             if any(not any(text(claim) in checked.get((by, key(claim, by)), ()) for by in keys) for claim in claims):
                 raise ValueError("source/intermediate claim has no unanimous refutation receipt")
             exempt.update(stages)
+            followups.extend(carried)
         except (ValueError, TypeError, KeyError) as e:
             errors.append(f"{terminal}: red-team refutation receipts refused: {e}")
-    return exempt, errors
+    return exempt, errors, followups
 
 
 def cell(s, n=160):
@@ -385,15 +423,16 @@ def derive(summary):
     map precisely so this does not have to guess from a result's shape.
 
     Returns (harness_exit, red_team_verdict, blocked, proof_verdict,
-    proof_surface, incoherent) with None where the campaign genuinely
+    proof_surface, incoherent, followups) with None where the campaign genuinely
     produced no such node; `incoherent` lists red-team results whose verdict
-    their own findings contradict, each of which blocks like a BLOCK. The proof verdict is the ProofV1 node's, worst of several, and
+    their own findings contradict, each of which blocks like a BLOCK, and
+    `followups` the confirmed claims a SHIP under blockAbove carries. The proof verdict is the ProofV1 node's, worst of several, and
     proof_surface is how many files, obligations or suites it reviewed —
     a SOUND over zero is vacuous and the row says so.
     """
     results = summary.get("results") or {}
     contracts = summary.get("contracts") or {}
-    exempt, receipt_errors = red_team_review_receipts(summary)
+    exempt, receipt_errors, followups = red_team_review_receipts(summary)
     harness, verdict, blocked = None, ("BLOCK" if receipt_errors else None), bool(receipt_errors)
     proof, proof_surface = None, None
     incoherent = list(receipt_errors)
@@ -426,7 +465,7 @@ def derive(summary):
                     proof = pv
                     sf = r.get("surface")
                     proof_surface = len(sf) if isinstance(sf, list) else 0
-    return harness, verdict, blocked, proof, proof_surface, incoherent
+    return harness, verdict, blocked, proof, proof_surface, incoherent, followups
 
 
 def repair_receipts(summary, graph, root=None):
@@ -931,7 +970,6 @@ def record(args, summary, evidence_file, stores, ledger_written, new_veto, evide
             return 2
     if summary.get('rerunPlan'):
         try:
-            import hashlib
             plan_ref = summary['rerunPlan']
             plans = os.path.realpath(os.path.join(args.root, '.claude/fluxpoint/plans'))
             path = os.path.realpath(plan_ref['path'])
@@ -1002,7 +1040,7 @@ def record(args, summary, evidence_file, stores, ledger_written, new_veto, evide
 
     # Derived beats declared: the flags are a fallback for a run whose
     # summary carries no such node, never an override of one that does.
-    d_harness, d_verdict, blocked, d_proof, proof_surface, incoherent = derive(summary)
+    d_harness, d_verdict, blocked, d_proof, proof_surface, incoherent, red_team_followups = derive(summary)
     red_team_coverage = red_team_coverage_records(summary)
     for why in incoherent:
         print(f"record-run: red-team result refused at its verdict — {why}",
@@ -1099,6 +1137,12 @@ def record(args, summary, evidence_file, stores, ledger_written, new_veto, evide
                     if rejected:
                         detail += f"\n      ALSO CONSIDERED: {', '.join(rejected[:3])}"
                 _inbox.add(args.root, "blocked", p.get("node"), campaign, detail)
+        for f in red_team_followups:
+            identity = hashlib.sha256(json.dumps([f.get(k) for k in ("target", "class", "finding")],
+                                                 ensure_ascii=True).encode("utf-8")).hexdigest()[:12]
+            _inbox.add(args.root, "red-team-followup", f"{f['node']}#{identity}", campaign,
+                       f"{f.get('severity')} at {f.get('target')}: {f.get('finding')}\n      REPRODUCE: "
+                       f"{f.get('reproduction')}\n      FIX test-first: {f.get('minimal_fix')} (run {args.run_id})")
         if outcome == "CONFIRM-REQUIRED":
             refused = [p.get("node") for p in prov if p.get("status") == "REFUSED"]
             _inbox.add(args.root, "confirm-required", refused[0] if refused else "",
@@ -1324,6 +1368,7 @@ def record(args, summary, evidence_file, stores, ledger_written, new_veto, evide
                 "recordingUnpinnedAllowances": args.unpinned_ok,
                 "redTeam": red_team,
                 "redTeamCoverage": red_team_coverage,
+                "redTeamFollowups": red_team_followups,
                 "proofAudit": proof_audit,
                 "attestation": attestation,
                 "summary": summary,
@@ -1496,6 +1541,8 @@ def record(args, summary, evidence_file, stores, ledger_written, new_veto, evide
         proof += '; LEGACY reference files not covered: ' + ', '.join(cell(p, 500) for p in specification_coverage['paths'])
     if repair_followups:
         proof += f'; repair followups {len(repair_followups)} (retained in artifact)'
+    if red_team_followups:
+        proof += f"; {len(red_team_followups)} red-team follow-up(s) filed to the inbox"
     if harness_identity:
         proof += f"; harness sha256 {harness_identity['sha256']}"
         if harness_identity['changedPaths']:

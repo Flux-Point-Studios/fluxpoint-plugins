@@ -316,6 +316,7 @@ print(p.replace(os.sep, "/"))' "$f" 2>/dev/null || true)"
     step "proof verdict reaches the record (executed)" "$FPL_PY" "$PLUGIN/tests/proof-verdict-test.py"
     step "red-team severity reaches the gate (executed)" "$FPL_PY" "$PLUGIN/tests/redteam-contract-test.py"
     step "red-team multi-lens coverage" "$FPL_PY" "$PLUGIN/tests/redteam-workflow-test.py"
+    step "red-team follow-up threshold and Windows plugin pin (locked)" "$FPL_PY" "$PLUGIN/scripts/specification.py" --spec .fluxpoint-spec.red-team-threshold.json --run
     step "canonical run records and Evidence failures" "$FPL_PY" "$PLUGIN/tests/record-location-test.py"
     step "unchecked repair commit windows" "$FPL_PY" "$PLUGIN/tests/unchecked-repairs-test.py"
     step "repair sibling coverage and diff-scoped attack receipts" "$FPL_PY" "$PLUGIN/tests/repair-proof-test.py"

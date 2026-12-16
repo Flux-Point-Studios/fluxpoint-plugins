@@ -43,6 +43,7 @@ KINDS = {
     "box-unhealthy": "machine health degraded during a Workflow; operator inspection required",
     "agent-stalled": "a live Workflow agent stopped producing transcript activity",
     "agent-killed": "a failed Workflow agent needs inspection and a resume",
+    "red-team-followup": "a confirmed red-team claim shipped under blockAbove; fix it test-first",
 }
 
 
