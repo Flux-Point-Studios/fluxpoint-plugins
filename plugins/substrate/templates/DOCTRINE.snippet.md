@@ -7,15 +7,17 @@ Additive features are tax; multiplicative features are the work.
   generated registry (`SUBSTRATE.md`) for the half-built thing that already
   covers part of this, and name the overlap in the plan — even when the
   answer is "nothing fits, here's why."
-- **Open upstreams come before new code.** When the registry has nothing
-  that fits, look for the open-source project that already runs this in
-  production. Read its license, take over what fits, and write only what is
-  missing. For Cardano and Midnight work, start with Midnight's Apache-2.0
+- **Open upstreams come before new code.** For every part the registry does
+  not cover, look for an open-source project that already runs it in
+  production. Reuse what fits, where its license permits, and write only
+  what is missing. For Cardano and Midnight work, start with Midnight's open
   code: `midnightntwrk/midnight-reserve-contracts` for reserve, governance
-  and committee contracts, `midnight-node` and `midnight-ledger` for the
-  chain. The plan names the repository, commit and files it takes and what
-  has to change. Keep the license notices, and test and review code you took
-  over like code you wrote.
+  and committee contracts, `midnightntwrk/midnight-node` and
+  `midnightntwrk/midnight-ledger` for the chain. Check the license per crate:
+  most is Apache-2.0, some of `midnight-node/partner-chains` is GPL-3.0. The
+  plan names the repository, commit, files and changes. With copied
+  Apache-2.0 code, include the license text, keep its notices and any NOTICE
+  content, and mark changed files. Test and review it like your own.
 - **The sweep fires on repetition, not just on builds.** The second time the
   same manual step, workaround, redeploy, or "open problem" appears, treat
   it as a build proposal and sweep for the half-built thing that kills it.
