@@ -38,8 +38,9 @@ sweep-before-build doctrine has something deterministic to sweep.
   manifest edit in the same commit as the primitive it describes),
   `/substrate:smell` (scan prose before it ships). On Codex each is reached
   through the matching `skills/substrate-<name>/` skill.
-- `templates/` — `DOCTRINE.snippet.md`, the sweep doctrine, ready to append
-  to a workspace `CLAUDE.md` or `AGENTS.md`; `WRITING.snippet.md`, the
+- `templates/` — `DOCTRINE.snippet.md`, the sweep doctrine and the rule to
+  reuse open upstream code before writing new code, ready to append to a
+  workspace `CLAUDE.md` or `AGENTS.md`; `WRITING.snippet.md`, the
   outward-prose rules a regex cannot check.
 - `tests/` — `node:test` suites over temp-dir fixture workspaces; wired into
   this repo's `scripts/harness.sh --full`.

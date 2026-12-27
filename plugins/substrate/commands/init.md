@@ -71,7 +71,9 @@ step; do not stop at scaffolding files.
    Code, `AGENTS.md` under Codex — creating the file if absent.
    Summarize the doctrine either way: the sweep comes first — before any
    new build, sweep SUBSTRATE.md for the half-built thing that already
-   covers part of it and name the overlap; the second occurrence of the
+   covers part of it and name the overlap; when nothing there fits, take over
+   what fits from the open-source project that already runs it, within its
+   license, and write only what is missing; the second occurrence of the
    same manual step or workaround is a build proposal; shipping a primitive
    means updating that repo's substrate.json in the same commit.
 7. Finish with a short report: config written, repos with manifests, the
